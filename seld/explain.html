@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>네 마이크로 드론 방향 찾기</title>
+<meta name="claude:search" content="마이크 네 개에 닿는 소리의 시간차로 드론 방향을 찾는 원리를 설명하는 한국어 인터랙티브 해설. 하늘 지도에서 드론을 끌어 옮기면 도착 순서, GCC-PHAT 상관 곡선, 방향 점수 지도가 다시 계산된다. 음원 위치 추정, DOA, SRP-PHAT 입문 자료.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono&family=IBM+Plex+Sans+KR:wght@400;600&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#151614);--ink:light-dark(#191a18,#eceae4);--mute:light-dark(#5c5f5a,#a5a69f);--line:light-dark(#cfd1cb,#3d3f3a);--code:light-dark(#f1f2ee,#20221f);--red:light-dark(#c9281a,#ff6a55)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.7 "IBM Plex Sans KR","Malgun Gothic",sans-serif;overflow-x:clip;word-break:keep-all}
+header,section{max-width:1080px;margin:auto;padding-inline:max(16px,4vw)}
+header{padding-top:clamp(28px,5vw,56px)}section{padding-top:clamp(56px,8vw,96px)}section:last-of-type{padding-bottom:96px}
+h1{font-size:clamp(32px,5.4vw,50px);line-height:1.15;margin:0 0 14px;font-weight:600;letter-spacing:-.02em}
+h2{font-size:clamp(24px,3.4vw,32px);line-height:1.3;margin:0 0 14px;font-weight:600;letter-spacing:-.01em}
+p{margin:0 0 16px;max-width:40em}
+code,pre{font-family:"IBM Plex Mono",Consolas,monospace;font-size:.88em}
+p code,li code,summary code{background:var(--code);padding:1px 5px;overflow-wrap:anywhere}
+pre{background:var(--code);padding:16px;margin:8px 0 20px;line-height:1.65;overflow-x:auto;font-size:14px}
+.map{position:relative;margin-block:8px;background:#0f2f4a}
+.map canvas{display:block;width:100%;height:clamp(210px,36vw,390px)}
+#sky{cursor:grab;touch-action:pan-y}
+.map svg{position:absolute;width:52px;height:52px;translate:-50% 50%;pointer-events:none;overflow:visible}
+.az{display:flex;justify-content:space-between;color:var(--mute);font-size:14px}
+.row{display:flex;flex-wrap:wrap;gap:12px 28px;align-items:end;margin-block:14px}
+label{flex:1 1 200px;font-size:15px}label output{float:right;font-weight:600}
+input[type=range]{display:block;width:100%;height:44px;margin:0;accent-color:var(--red)}
+button{font:inherit;font-size:15px;min-height:44px;padding:6px 16px;background:none;color:var(--ink);border:1px solid var(--ink);border-radius:3px;cursor:pointer}
+button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+.say{font-size:19px;font-weight:600;min-height:1.7em}.say b{color:var(--red)}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,380px),1fr));gap:12px 48px;align-items:start}
+.two:has(pre){grid-template-columns:minmax(0,1fr);gap:0}.two>dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,380px),1fr));gap:4px 48px;margin-bottom:16px}figure{margin:0}figcaption,.note{color:var(--mute);font-size:15px;margin-top:6px}
+svg.fig{display:block;width:100%;height:auto}svg text{fill:var(--ink);font:15px "IBM Plex Sans KR","Malgun Gothic",sans-serif}
+.bars{display:grid;grid-template-columns:max-content minmax(0,1fr) max-content;gap:8px 14px;align-items:center;font-size:16px;margin-block:14px}
+.bars i{display:block;height:20px;background:var(--ink);min-width:2px}.bars i.r{background:var(--red)}
+dl{margin:0}dt{font-family:"IBM Plex Mono",Consolas,monospace;font-size:14px;margin-top:14px}dd{margin:2px 0 0;max-width:38em}
+table{border-collapse:collapse;font-size:16px;margin:12px 0}th,td{text-align:right;padding:8px 14px 8px 0;border-bottom:1px solid var(--line);font-weight:400}th:first-child,td:first-child{text-align:left}thead th{color:var(--mute);font-size:14px}
+details{border-top:1px solid var(--line);padding:4px 0}details:last-of-type{border-bottom:1px solid var(--line)}summary{cursor:pointer;padding:12px 0;font-weight:600}
+</style></head><body>
+<header>
+<h1>네 마이크로 드론 방향 찾기</h1>
+<p>드론 소리는 가까운 마이크에 먼저 닿습니다. <code>doa.py</code>의 두 함수는 그 짧은 시간차만으로 드론이 있는 방향을 찾습니다. 아래 하늘에서 드론을 끌어 옮겨 보세요.</p>
+<div class="map"><canvas id="sky" width="360" height="91" role="img" aria-label="하늘 전체의 방향 점수 지도. 밝을수록 소리가 그쪽에서 왔을 가능성이 높다."></canvas>
+<svg id="drone" viewBox="-26 -26 52 52" aria-hidden="true"><g stroke="#111" stroke-width="2.5" fill="none"><path d="M-10-7 10 7M-10 7 10-7"/><ellipse cx="-11" cy="-8" rx="6" ry="3"/><ellipse cx="11" cy="-8" rx="6" ry="3"/><ellipse cx="-11" cy="8" rx="6" ry="3"/><ellipse cx="11" cy="8" rx="6" ry="3"/></g><rect x="-5" y="-4" width="10" height="8" fill="#111"/></svg>
+<svg id="guess" viewBox="-26 -26 52 52" aria-hidden="true"><circle r="23" fill="none" stroke="#d92c1c" stroke-width="3.5"/></svg></div>
+<div class="az"><span>0° 정면</span><span>90° 왼쪽</span><span>180° 뒤</span><span>270° 오른쪽</span><span>360°</span></div>
+<p class="say" id="result" aria-live="polite"></p>
+<div class="row">
+<label>방위각 <output id="azo"></output><input type="range" id="az" min="0" max="359"></label>
+<label>고도각 <output id="elo"></output><input type="range" id="el" min="5" max="80"></label>
+<label>소음 (SNR) <output id="snro"></output><input type="range" id="snr" min="-20" max="20"></label>
+<button id="again">다시 녹음하기</button></div>
+<p class="note">밝은 곳일수록 점수가 높습니다. 빨간 원은 점수가 가장 높은 방향, 곧 추정 결과입니다. SNR이 0 dB면 소음과 드론 소리의 크기가 같고, 음수면 소음이 더 큽니다.</p>
+</header>
+
+<section><h2>가까운 마이크가 먼저 듣습니다</h2>
+<div class="two"><div>
+<p>드론이 멀리 있으면 소리는 거의 평평한 물결로 다가옵니다. 이 물결이 두 마이크에 닿는 순간은 빨간 선의 길이만큼 차이가 납니다.</p>
+<p>마이크 간격은 14.1cm이고 소리는 1초에 343m를 갑니다. 그래서 시간차는 아무리 커도 <strong>0.41밀리초</strong>입니다. 1초를 16,000번 재는 녹음에서는 6.6칸에 불과합니다.</p>
+<p>아래는 위에서 고른 드론 위치에서 네 마이크에 소리가 닿는 순서입니다.</p>
+<div class="bars" id="arrive"></div></div>
+<figure><svg class="fig" viewBox="70 0 500 285" role="img" aria-label="비스듬히 오는 소리가 오른쪽 마이크에 먼저 닿고, 왼쪽 마이크까지는 d 곱하기 코사인 세타만큼 더 간다.">
+<path d="M366.5 17.9 262.7 141.5M483.8 116.4 380 240" stroke="var(--ink)" stroke-width="2"/>
+<path d="M366.5 17.9 483.8 116.4M262.7 141.5 380 240" stroke="var(--mute)" stroke-width="2" stroke-dasharray="6 5"/>
+<path d="M262.7 141.5 180 240" stroke="var(--red)" stroke-width="6"/>
+<path d="M180 240H380" stroke="var(--ink)" stroke-width="2"/>
+<path d="M222 240A42 42 0 0 0 207 207.8" fill="none" stroke="var(--ink)" stroke-width="2"/>
+<circle cx="180" cy="240" r="9" fill="var(--ink)"/><circle cx="380" cy="240" r="9" fill="var(--ink)"/>
+<text x="180" y="272" text-anchor="middle">늦게 듣는 마이크</text><text x="380" y="272" text-anchor="middle">먼저 듣는 마이크</text>
+<text x="280" y="260" text-anchor="middle">d</text><text x="230" y="226">θ</text>
+<text x="205" y="178" text-anchor="end" style="fill:var(--red);font-weight:600">더 가는 거리</text><text x="196" y="199" text-anchor="end" style="fill:var(--red);font-weight:600">d·cosθ</text>
+<text x="440" y="60">같은 순간의 물결</text><text x="352" y="26" text-anchor="end">드론 쪽</text></svg>
+<figcaption>시간차 = d·cosθ ÷ 소리의 속도. 시간차를 알면 거꾸로 θ를 구할 수 있습니다.</figcaption></figure></div></section>
+
+<section><h2><code>gcc_phat()</code>은 두 파형을 밀어 맞춥니다</h2>
+<p>두 마이크는 거의 같은 파형을 조금 다른 시각에 녹음합니다. 한쪽을 조금씩 밀면서 얼마나 겹치는지 점수를 매기면, 가장 잘 겹치는 곳이 시간차입니다.</p>
+<div class="row" id="pairs" role="group" aria-label="비교할 마이크 쌍"></div>
+<svg class="fig" id="wave" height="150" role="img" aria-label="두 마이크의 파형"></svg>
+<div class="row"><label>빨간 파형 밀기 <output id="ko"></output><input type="range" id="k" min="-7" max="7" step="0.0625"></label><button id="fit">가장 잘 겹치게</button></div>
+<svg class="fig" id="curve" height="210" role="img" aria-label="민 정도에 따른 겹침 점수 곡선"></svg>
+<p class="say" id="lag" aria-live="polite"></p>
+<p class="note">파형은 겹치는 모습이 보이도록 소음을 뺀 4밀리초 구간입니다. 점수 곡선은 소음이 섞인 1초 녹음으로 계산합니다.</p>
+<div class="two"><pre>spec = np.fft.rfft(frames * np.hanning(FRAME))
+cross = (spec[i] * spec[j].conj()).sum(0)
+gcc = np.fft.irfft(cross / np.abs(cross),
+                   FRAME * UP)</pre>
+<dl><dt>rfft(frames * hanning)</dt><dd>1초를 64밀리초 조각 15개로 나누고, 조각마다 소리를 주파수별로 분해합니다. <code>hanning</code>은 잘린 양 끝을 부드럽게 줄입니다.</dd>
+<dt>spec[i] * spec[j].conj()</dt><dd>주파수마다 두 마이크의 위상차를 구합니다. 늦게 도착한 소리는 위상이 밀려 있으므로 여기에 시간차가 담깁니다.</dd>
+<dt>.sum(0)</dt><dd>조각 15개를 더합니다. 드론의 위상차는 매번 같아서 쌓이고, 소음의 위상차는 제각각이라 서로 지워집니다.</dd>
+<dt>irfft(…, FRAME * UP)</dt><dd>모든 시간차의 점수를 한꺼번에 계산합니다. 파형을 하나씩 밀어 보는 것과 결과는 같고 훨씬 빠릅니다. <code>UP=16</code>은 한 칸을 16등분해서 봅니다.</dd></dl></div>
+<p class="note">코드는 마이크 한 쌍만 남겨 줄인 것입니다. 원본에는 0으로 나누지 않도록 아주 작은 수를 더하는 처리가 있습니다.</p></section>
+
+<section><h2>PHAT은 큰 차가 함께 있을 때 필요합니다</h2>
+<div class="two"><div><p><code>/ np.abs(cross)</code>가 PHAT입니다. 주파수마다 소리의 크기를 버리고 위상만 남깁니다. 봉우리가 뾰족해져서 메아리가 많은 실내에서 널리 씁니다.</p>
+<p>버튼을 눌러 비교해 보세요. 위의 점수 곡선과 하늘 지도도 함께 바뀝니다.</p>
+<div class="row" role="group" aria-label="계산 방법"><button id="on">PHAT 사용</button><button id="off">크기도 사용</button></div></div>
+<div><table><thead><tr><th>오차 10° 이내</th><th>PHAT</th><th>크기도 사용</th></tr></thead><tbody>
+<tr><td>0 dB</td><td>100%</td><td>100%</td></tr><tr><td>-5 dB</td><td>100%</td><td>100%</td></tr><tr><td>-10 dB</td><td>74%</td><td>82%</td></tr><tr><td>-10 dB, 바닥 메아리</td><td>64%</td><td>76%</td></tr><tr><td>더 큰 차량과 함께</td><td>93%</td><td>9%</td></tr></tbody></table>
+<p class="note">조건마다 200번씩 가상 녹음한 결과입니다. 마지막 줄은 나뭇잎 소음과 크기가 같은 드론에, 드론보다 5 dB 큰 차량을 더한 경우입니다.</p></div></div>
+<p>PHAT은 모든 주파수를 똑같이 한 표로 셉니다. 고른 소음만 있을 때는 드론 소리가 없는 주파수까지 표를 얻어 조금 손해를 봤습니다. 반대로 차량처럼 낮은 주파수에 힘이 몰린 큰 소리가 있으면, 그 소리가 결과를 독차지하지 못하게 막아 줍니다. 이 설명은 결과를 보고 세운 추정이며, 실제 야외 녹음에서 다시 확인해야 합니다.</p></section>
+
+<section><h2><code>direction_map()</code>은 여섯 쌍의 점수를 더합니다</h2>
+<p>마이크 한 쌍으로는 방향이 하나로 정해지지 않습니다. 시간차가 같은 방향이 하늘에 띠처럼 이어지기 때문입니다. 쌍을 늘려 띠가 만나는 곳을 찾아보세요.</p>
+<div class="map"><canvas id="sum" width="360" height="91" role="img" aria-label="선택한 쌍만 더한 방향 점수 지도"></canvas><svg id="drone2" viewBox="-26 -26 52 52" aria-hidden="true"><g stroke="#111" stroke-width="2.5" fill="none"><path d="M-10-7 10 7M-10 7 10-7"/><ellipse cx="-11" cy="-8" rx="6" ry="3"/><ellipse cx="11" cy="-8" rx="6" ry="3"/><ellipse cx="-11" cy="8" rx="6" ry="3"/><ellipse cx="11" cy="8" rx="6" ry="3"/></g><rect x="-5" y="-4" width="10" height="8" fill="#111"/></svg><svg id="guess2" viewBox="-26 -26 52 52" aria-hidden="true"><circle r="23" fill="none" stroke="#d92c1c" stroke-width="3.5"/></svg></div>
+<div class="row"><label>더할 쌍의 수 <output id="no"></output><input type="range" id="n" min="1" max="6"></label></div>
+<p class="say" id="sumsay" aria-live="polite"></p>
+<div class="two"><pre>for corr, (i, j) in zip(gcc, PAIRS):
+    lag = -direction(az, el) @ (MICS[i] - MICS[j]) / C
+    score += corr[np.round(lag * SR * UP) % len(corr)]</pre>
+<dl><dt>lag = …</dt><dd>“드론이 이 방향에 있다면 시간차는 얼마여야 하나”를 하늘의 모든 방향에서 계산합니다. 앞 그림의 d·cosθ를 3차원으로 쓴 식입니다.</dd>
+<dt>score += corr[…]</dt><dd>그 시간차의 점수를 <code>gcc_phat()</code> 결과에서 찾아 더합니다. 진짜 방향에서는 여섯 쌍이 모두 높은 점수를 줍니다.</dd>
+<dt>% len(corr)</dt><dd>음수 시간차는 배열의 끝쪽에 들어 있어서, 나머지 연산으로 그 자리를 찾습니다.</dd></dl></div>
+<p class="note">읽기 쉽도록 정수 변환 부분을 뺀 코드입니다.</p></section>
+
+<section><h2>소음이 10 dB 더 크면 흔들립니다</h2>
+<div class="two"><div class="bars" id="limit"></div>
+<div><p>막대는 100번 중 오차가 10° 이내였던 비율입니다. −5 dB까지는 모두 맞았고 −10 dB부터 틀리기 시작합니다. 딥러닝 모델이 이겨야 할 구간이 여기입니다.</p>
+<p>이 수치는 조건이 좋은 가상 공간에서 나왔습니다. 소리는 하나뿐이고, 메아리가 없으며, 녹음하는 1초 동안 드론은 멈춰 있습니다. 야외 성능으로 읽으면 안 됩니다.</p></div></div></section>
+
+<section><h2>말로 설명해 보기</h2><p>먼저 소리 내어 답한 뒤 펼쳐서 비교해 보세요.</p>
+<details><summary>마이크가 왜 네 개 필요한가요?</summary><p>마이크 세 개는 언제나 한 평면에 놓입니다. 평면을 기준으로 위와 아래가 대칭이라, 양쪽에서 온 소리의 시간차가 똑같습니다. 평면 밖에 하나를 더 두면 둘을 구분할 수 있습니다.</p></details>
+<details><summary>한 칸을 왜 16등분하나요?</summary><p>시간차가 최대 6.6칸뿐이라 한 칸 단위로는 너무 거칩니다. 소리가 옆에서 올 때 한 칸은 약 8.7°에 해당하고, 16등분하면 약 0.5°가 됩니다. 새 정보가 생기는 것은 아니고, 이미 있는 곡선을 더 촘촘히 읽는 것입니다.</p></details>
+<details><summary>딥러닝 없이 되는데 모델은 왜 필요한가요?</summary><p>이 방법은 가장 큰 소리의 방향을 찾을 뿐, 그것이 드론인지는 모릅니다. 옆에 트럭이 지나가면 트럭을 가리킬 수 있습니다. 소리의 종류를 구분하고 큰 소음에서도 버티는 것이 모델이 맡을 일입니다.</p></details>
+<details><summary>PHAT을 왜 썼나요?</summary><p>메아리에 강하다고 알려진 표준 방법이라 기준선으로 골랐습니다. 직접 재보니 고른 소음만 있을 때는 크기를 함께 쓰는 편이 조금 나았지만, 더 큰 차량이 있으면 PHAT 93%, 크기를 함께 쓴 쪽 9%로 크게 갈렸습니다. 어떤 소음이 있느냐에 따라 골라야 합니다.</p></details></section>
+
+<script>
+/*core*/
+const SR=16000,C=343,F=1024,UP=16,N=16384,PAD=256,LEN=15*F;
+const MIC=[[1,1,1],[1,-1,-1],[-1,1,-1],[-1,-1,1]].map(m=>m.map(v=>v*.05));
+const PAIRS=[[0,1],[0,2],[0,3],[1,2],[1,3],[2,3]],RAD=Math.PI/180;
+const dir=(a,e)=>[Math.cos(e*RAD)*Math.cos(a*RAD),Math.cos(e*RAD)*Math.sin(a*RAD),Math.sin(e*RAD)];
+const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
+const TW={};
+function fft(re,im,sign=-1){const n=re.length;
+  for(let i=1,j=0;i<n;i++){let b=n>>1;for(;j&b;b>>=1)j^=b;j^=b;if(i<j){[re[i],re[j]]=[re[j],re[i]];[im[i],im[j]]=[im[j],im[i]]}}
+  for(let s=2;s<=n;s*=2){const h=s/2,[c,d]=TW[s*sign]??=[0,1].map(q=>Float64Array.from({length:h},(_,k)=>q?sign*Math.sin(2*Math.PI*k/s):Math.cos(2*Math.PI*k/s)));
+    for(let i=0;i<n;i+=s)for(let k=0;k<h;k++){const p=i+k,q=p+h,x=re[q]*c[k]-im[q]*d[k],y=re[q]*d[k]+im[q]*c[k];re[q]=re[p]-x;im[q]=im[p]-y;re[p]+=x;im[p]+=y}}}
+function random(seed){return()=>{seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+function take(seed){const r=random(seed),g=()=>Math.sqrt(-2*Math.log(1-r()))*Math.cos(2*Math.PI*r()),re=new Float64Array(N),im=new Float64Array(N);
+  const f0=120+100*r(),w=.5+1.5*r(),ph=Array.from({length:30},()=>2*Math.PI*r());let p=0;
+  for(let i=0;i<N;i++){p+=2*Math.PI*f0*(1+.02*Math.sin(2*Math.PI*w*i/SR))/SR;let s=.3*g();for(let k=1;k<31;k++)s+=Math.sin(k*p+ph[k-1])/k;re[i]=s}
+  fft(re,im);return{re,im,noise:MIC.map(()=>Float64Array.from({length:LEN},g))}}
+function arrival(az,el){const u=dir(az,el).map(v=>v*50);return MIC.map(m=>(Math.hypot(u[0]-m[0],u[1]-m[1],u[2]-m[2])-50)/C)}
+function record(t,az,el,snr){const clean=arrival(az,el).map(d=>{const re=new Float64Array(N),im=new Float64Array(N);
+    for(let k=0;k<N;k++){const a=-2*Math.PI*(k<=N/2?k:k-N)*SR/N*d,c=Math.cos(a),s=Math.sin(a);re[k]=(t.re[k]*c-t.im[k]*s)/N;im[k]=(t.re[k]*s+t.im[k]*c)/N}
+    fft(re,im,1);return re.slice(PAD,PAD+LEN)});
+  let e=0;for(const x of clean)for(const v of x)e+=v*v;const amp=Math.sqrt(e/(4*LEN)/10**(snr/10));
+  return{clean,audio:clean.map((x,m)=>x.map((v,i)=>v+amp*t.noise[m][i]))}}
+function gcc(audio,phat){const H=F/2+1,spec=audio.map(x=>{const out=[];
+    for(let f=0;f<15;f++){const re=new Float64Array(F),im=new Float64Array(F);for(let i=0;i<F;i++)re[i]=x[f*F+i]*(.5-.5*Math.cos(2*Math.PI*i/(F-1)));fft(re,im);out.push([re,im])}return out});
+  return PAIRS.map(([a,b])=>{const M=F*UP,re=new Float64Array(M),im=new Float64Array(M);
+    for(let k=0;k<H;k++){let x=0,y=0;for(let f=0;f<15;f++){const[p,q]=spec[a][f],[r,s]=spec[b][f];x+=p[k]*r[k]+q[k]*s[k];y+=q[k]*r[k]-p[k]*s[k]}
+      if(phat){const m=Math.hypot(x,y)+1e-12;x/=m;y/=m}re[k]=x;im[k]=y;if(k){re[M-k]=x;im[M-k]=-y}}
+    return[re,im]}).reduce((out,[re,im],p,all)=>{if(p%2)return out;const[x,y]=all[p+1];for(let k=0;k<re.length;k++){re[k]-=y[k];im[k]+=x[k]}fft(re,im,1);return[...out,re,im]},[])}
+const LAG=PAIRS.map(([a,b])=>{const d=MIC[a].map((v,i)=>v-MIC[b][i]),out=new Int32Array(360*91),M=F*UP;
+  for(let e=0;e<91;e++)for(let z=0;z<360;z++)out[e*360+z]=(Math.round(-dot(dir(z,e),d)/C*SR*UP)+M)%M;return out});
+function scoreMap(g,n=6){const s=new Float64Array(360*91);let best=0;for(let p=0;p<n;p++)for(let i=0;i<s.length;i++)s[i]+=g[p][LAG[p][i]];
+  for(let i=0;i<s.length;i++)if(s[i]>s[best])best=i;return{s,az:best%360,el:best/360|0}}
+const gap=(a,b)=>Math.acos(Math.max(-1,Math.min(1,dot(dir(...a),dir(...b)))))/RAD;
+/*end*/
+{
+const $=i=>document.getElementById(i),fmt=(v,d=1)=>v.toFixed(d).replace('-','−'),ko=document.querySelector('#k').previousElementSibling;
+let S={az:130,el:35,snr:0,seed:3,pair:0,k:0,n:1,phat:true},src,srcSeed,rec,g,queued=0;
+$('pairs').innerHTML=PAIRS.map(([a,b],i)=>`<button data-p="${i}">${a+1}번과 ${b+1}번</button>`).join('');
+$('limit').innerHTML=[[20,100],[10,100],[0,100],[-5,100],[-10,79],[-15,15],[-20,4]].map(([s,v])=>`<span>${fmt(s,0)} dB</span><i class="${v<100?'r':''}" style="width:${v}%"></i><span>${v}%</span>`).join('');
+const stops=[[15,47,74],[74,136,172],[252,253,253]];
+function paint(id,m,ring){const c=$(id).getContext('2d'),im=c.createImageData(360,91);let lo=1/0,hi=-1/0;for(const v of m.s){if(v<lo)lo=v;if(v>hi)hi=v}
+  for(let e=0;e<91;e++)for(let z=0;z<360;z++){const t=((m.s[e*360+z]-lo)/(hi-lo))**1.4*2,j=Math.min(1,t|0),o=((90-e)*360+z)*4;for(let q=0;q<3;q++)im.data[o+q]=stops[j][q]+(stops[j+1][q]-stops[j][q])*(t-j);im.data[o+3]=255}
+  c.putImageData(im,0,0);place(ring,m.az,m.el)}
+function place(id,a,e){$(id).style.left=a/3.6+'%';$(id).style.bottom=e/.9+'%'}
+const line=(xs,ys)=>'M'+xs.map((x,i)=>x.toFixed(1)+' '+ys[i].toFixed(1)).join('L');
+function peak(){const c=g[S.pair];let b=0;for(let i=-7*UP;i<=7*UP;i++)if(c[(i+N)%N]>c[(b+N)%N])b=i;return b/UP}
+function shifted(){const [a,b]=PAIRS[S.pair],w=$('wave').clientWidth,X=i=>(i-8)/64*w,x=rec.clean[a].slice(4000,4080),y=rec.clean[b].slice(4000,4080),top=Math.max(...x.map(Math.abs),...y.map(Math.abs)),ix=[...x.keys()],Y=v=>82-v/top*60;
+  $('wave').setAttribute('viewBox',`0 0 ${w} 150`);
+  $('wave').innerHTML=`<path d="${line(ix.map(X),[...x].map(Y))}" fill="none" stroke="var(--ink)" stroke-width="2.5"/><path d="${line(ix.map(i=>X(i+S.k)),[...y].map(Y))}" fill="none" stroke="var(--red)" stroke-width="2.5"/><text x="0" y="14">검정: ${a+1}번 마이크</text><text x="${w}" y="14" text-anchor="end" style="fill:var(--red)">빨강: ${b+1}번 마이크</text>`;
+  const W=$('curve').clientWidth,c=g[S.pair],ks=Array.from({length:14*UP+1},(_,i)=>i/UP-7),v=ks.map(k=>c[(Math.round(k*UP)+N)%N]),hi=Math.max(...v),lo=Math.min(0,...v),KX=k=>12+(k+7)/14*(W-24),KY=q=>170-(q-lo)/(hi-lo)*135,d=arrival(S.az,S.el),t=(d[a]-d[b])*SR,at=c[(Math.round(S.k*UP)+N)%N];
+  $('curve').setAttribute('viewBox',`0 0 ${W} 210`);
+  $('curve').innerHTML=`<path d="M${KX(t)} 24V170" stroke="var(--mute)" stroke-width="2" stroke-dasharray="5 5"/><text x="${KX(t)}" y="16" text-anchor="${t<-4?'start':t>4?'end':'middle'}">실제 시간차 ${fmt(t)}칸</text><path d="${line(ks.map(KX),v.map(KY))}" fill="none" stroke="var(--ink)" stroke-width="2.5"/><circle cx="${KX(S.k)}" cy="${KY(at)}" r="8" fill="var(--red)"/>`+[-6,-4,-2,0,2,4,6].map(k=>`<text x="${KX(k)}" y="198" text-anchor="middle">${fmt(k,0)}</text>`).join('');
+  $('k').value=S.k;ko.textContent=fmt(S.k,2)+'칸';
+  const p=peak(),us=Math.abs(p)/SR*1e6;$('lag').innerHTML=Math.abs(p)<.1?'두 마이크가 거의 동시에 듣습니다.':`${(p<0?a:b)+1}번 마이크가 <b>${fmt(Math.abs(p))}칸</b>(${us.toFixed(0)}마이크로초) 먼저 듣습니다.`}
+function part(){const m=scoreMap(g,S.n);paint('sum',m,'guess2');$('n').value=S.n;$('no').textContent=S.n+'쌍';$('sumsay').innerHTML=`${S.n}쌍만 쓰면 오차는 <b>${fmt(gap([S.az,S.el],[m.az,m.el]))}°</b>입니다.`}
+function all(){queued=0;if(srcSeed!==S.seed){src=take(S.seed);srcSeed=S.seed}
+  rec=record(src,S.az,S.el,S.snr);g=gcc(rec.audio,S.phat);const m=scoreMap(g);paint('sky',m,'guess');place('drone',S.az,S.el);place('drone2',S.az,S.el);
+  for(const i of['az','el','snr'])$(i).value=S[i];$('azo').textContent=S.az+'°';$('elo').textContent=S.el+'°';$('snro').textContent=fmt(S.snr,0)+' dB';
+  $('result').innerHTML=`추정한 방향은 방위 ${m.az}°, 고도 ${m.el}°이고 오차는 <b>${fmt(gap([S.az,S.el],[m.az,m.el]))}°</b>입니다.`;
+  const d=arrival(S.az,S.el),first=Math.min(...d),o=[0,1,2,3].sort((a,b)=>d[a]-d[b]);
+  $('arrive').innerHTML=o.map(i=>{const u=(d[i]-first)*1e6;return`<span>${i+1}번</span><i class="r" style="width:${u/4.13}%"></i><span>${u<.5?'가장 먼저':'+'+u.toFixed(0)+'µs'}</span>`}).join('');
+  $('on').setAttribute('aria-pressed',S.phat);$('off').setAttribute('aria-pressed',!S.phat);
+  for(const b of $('pairs').children)b.setAttribute('aria-pressed',+b.dataset.p===S.pair);
+  shifted();part()}
+const later=()=>{queued||=requestAnimationFrame(all)};
+for(const i of['az','el','snr'])$(i).addEventListener('input',e=>{S[i]=+e.target.value;later()});
+$('k').addEventListener('input',e=>{S.k=+e.target.value;shifted()});$('n').addEventListener('input',e=>{S.n=+e.target.value;part()});
+$('again').onclick=()=>{S.seed++;later()};$('fit').onclick=()=>{if(queued){cancelAnimationFrame(queued);all()}S.k=peak();shifted()};$('on').onclick=()=>{S.phat=true;later()};$('off').onclick=()=>{S.phat=false;later()};
+$('pairs').onclick=e=>{const b=e.target.closest('button');if(b){S.pair=+b.dataset.p;S.k=0;later()}};
+const move=e=>{const r=$('sky').getBoundingClientRect(),c=(v,a,b)=>Math.round(Math.max(a,Math.min(b,v)));S.az=c((e.clientX-r.left)/r.width*360,0,359);S.el=c((r.bottom-e.clientY)/r.height*90,5,80);later()};
+$('sky').addEventListener('pointerdown',e=>{$('sky').setPointerCapture(e.pointerId);move(e)});
+$('sky').addEventListener('pointermove',e=>{if($('sky').hasPointerCapture(e.pointerId))move(e)});
+const hot=window.claude?.hot;hot?.snapshot?.(()=>S);
+const start=d=>{S={...S,...d};all();new ResizeObserver(()=>shifted()).observe($('wave').parentElement)};
+hot?.ready?hot.ready(start):start({});
+}
+</script></body></html>

@@ -1,0 +1,8 @@
+test_empty_space (test_lab.Tests.test_empty_space) ... ok
+test_opaque (test_lab.Tests.test_opaque) ... ok
+test_render (test_lab.Tests.test_render) ... ok
+
+----------------------------------------------------------------------
+Ran 3 tests in 0.010s
+
+OK

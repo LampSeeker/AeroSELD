@@ -1,0 +1,19 @@
+  1000/8000 loss 0.1493 (48s)
+C:\WorkSpace\Study\ONE_COIN_NeRF_Lab\.venv\Lib\site-packages\torch\nn\modules\rnn.py:1441: UserWarning: RNN module weights are not part of single contiguous chunk of memory. This means they need to be compacted at every call, possibly greatly increasing memory usage. To compact weights again call flatten_parameters(). (Triggered internally at C:\actions-runner\_work\pytorch\pytorch\aten\src\ATen\native\cudnn\RNN.cpp:1482.)
+  result = _VF.gru(
+                   dev 10° 이내   4% AP 0.009 | T004 4% T006 4% T003 6% T012 0% T024 7%
+  2000/8000 loss 0.0736 (97s)
+                   dev 10° 이내  20% AP 0.100 | T004 50% T006 7% T003 30% T012 0% T024 14%
+  3000/8000 loss 0.0511 (145s)
+                   dev 10° 이내  23% AP 0.159 | T004 14% T006 5% T003 69% T012 0% T024 25%
+  4000/8000 loss 0.0383 (194s)
+                   dev 10° 이내  26% AP 0.186 | T004 23% T006 9% T003 86% T012 0% T024 14%
+  5000/8000 loss 0.0313 (243s)
+                   dev 10° 이내  30% AP 0.212 | T004 32% T006 6% T003 85% T012 8% T024 20%
+  6000/8000 loss 0.0245 (291s)
+                   dev 10° 이내  31% AP 0.196 | T004 29% T006 11% T003 85% T012 8% T024 20%
+  7000/8000 loss 0.0198 (340s)
+                   dev 10° 이내  35% AP 0.229 | T004 43% T006 9% T003 87% T012 12% T024 25%
+  8000/8000 loss 0.0159 (388s)
+                   dev 10° 이내  36% AP 0.236 | T004 41% T006 7% T003 87% T012 19% T024 25%
+저장된 모델의 개발용 AP 0.236

@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8">
+<title>소리로 드론 찾기</title>
+<meta name="claude:search" content="마이크 8개로 드론의 방향을 추정해 PTZ 카메라를 돌리는 SELD 프로젝트의 포트폴리오 페이지. 시연 영상, 실제 야외 녹음 30개의 시험 결과, 학습 데이터 비교, 데이터 결함, 한계와 재현 정보를 읽는다. 강철색과 흰색 바탕에 빨간 강조색을 쓴 한국어 기술 사례 보고서.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;600;700&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#16191c);--panel:light-dark(#d5dbe0,#262b30);--ink:light-dark(#101214,#f1f3f4);--soft:light-dark(#4a5258,#aeb7be);--hot:light-dark(#d81e12,#ff5a4d);--base:light-dark(#8b969e,#75808a);--track:light-dark(#eceff1,#23282d)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:24px}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.65 "IBM Plex Sans KR",system-ui,sans-serif;overflow-x:clip;word-break:keep-all;overflow-wrap:anywhere}
+section,header,footer{padding:clamp(36px,5vw,76px) max(5vw,16px)}
+section>*,header>*,footer>*{max-width:1160px;margin-inline:auto}
+.panel{background:var(--panel)}
+h1,h2,h3,p,figure,dl,dd,ol{margin:0}
+h1{font-size:clamp(34px,5.4vw,56px);line-height:1.12;font-weight:700;letter-spacing:-.02em}
+h2{font-size:clamp(26px,3.4vw,38px);line-height:1.22;font-weight:700;letter-spacing:-.015em;margin-bottom:16px}
+h3{font-size:19px;line-height:1.4;font-weight:600}
+p{max-width:66ch}p+p{margin-top:12px}section>p{margin-inline:auto;max-width:1160px}section>p>span{display:block;max-width:66ch}
+a{color:inherit;text-underline-offset:3px}a:focus-visible{outline:3px solid var(--hot);outline-offset:3px}
+header{padding-bottom:0;background:linear-gradient(var(--panel) 72%,var(--bg) 72%)}
+header>p{margin-block:16px 28px;font-size:18px;max-width:1160px}header p span{display:block;max-width:60ch}
+img{display:block;width:100%;height:auto}
+figcaption,small{display:block;font-size:14.5px;line-height:1.55;color:var(--soft)}
+figcaption{padding-top:12px;max-width:80ch}
+.nums{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:28px;margin-block:8px 0}
+.nums dt{font-size:16px;font-weight:600}.nums dd{font-size:15px;color:var(--soft);line-height:1.5}
+.nums b{display:block;font-size:clamp(38px,6vw,68px);line-height:1.1;color:var(--ink);letter-spacing:-.03em}
+.nums b i{font-style:normal;color:var(--hot)}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(28px,5vw,64px);margin-top:28px}
+.row{display:grid;grid-template-columns:112px minmax(0,1fr);gap:4px 14px;align-items:center;margin-top:14px;font-size:15px;line-height:1.35}
+.row small{font-size:13px}
+.bar{position:relative;height:22px;background:var(--track);margin-block:2px}
+.panel .bar{background:light-dark(#c3cbd1,#1b1f23)}
+.bar i{position:absolute;inset:0 auto 0 0;background:var(--base)}.bar.m i{background:var(--hot)}
+.bar span{position:absolute;top:0;line-height:22px;font-size:13.5px;font-weight:600;padding-inline:7px}
+.steps{list-style:none;padding:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:24px;margin-top:28px}
+.steps li{border-top:3px solid var(--ink);padding-top:12px}.steps p{font-size:15.5px;margin-top:6px}
+.wide .row{grid-template-columns:minmax(0,220px) minmax(0,1fr) minmax(0,1fr);gap:4px 22px}
+.wide .head{font-weight:600}
+.notes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:28px clamp(28px,5vw,64px);margin-top:20px}
+.notes p{font-size:16px;margin-top:6px}
+@media(max-width:760px){.two,.notes,.nums{grid-template-columns:minmax(0,1fr)}.steps{grid-template-columns:repeat(2,minmax(0,1fr))}.row{grid-template-columns:86px minmax(0,1fr)}.wide .row{grid-template-columns:repeat(2,minmax(0,1fr));gap:2px 12px}.wide .row>:first-child{grid-column:1/-1}}
+@media(max-width:420px){.steps{grid-template-columns:minmax(0,1fr)}}
+</style></head><body>
+<header>
+<h1>마이크 8개로 드론을 찾아 카메라를 돌립니다</h1>
+<p><span>가상 장면에 실제 드론 소리와 야외 소음을 섞어 학습하고, 학습에 쓰지 않은 실제 드론 녹음으로 시험했습니다. 음향 이벤트 탐지 및 위치 추정(SELD)부터 PTZ 카메라 제어까지 이은 프로젝트입니다.</span></p>
+<figure><picture><source media="(prefers-reduced-motion: reduce)" srcset="still.jpg"><img src="demo.webp" width="1000" height="360" alt="왼쪽은 소리를 따라 도는 카메라 화면 속 드론, 오른쪽은 소리가 온 방향을 하늘 위에 그린 지도"></picture>
+<figcaption>왼쪽은 카메라 화면이고 초록 네모가 드론입니다. 오른쪽은 위에서 내려다본 하늘로, 밝을수록 드론 소리가 온 방향입니다. 초록 원은 실제 위치, 흰 십자는 모델의 추정입니다. 소리와 비행 경로는 실제 녹음이고 화면은 언리얼로 만든 가상 장면입니다. 마지막 11초에는 드론을 놓칩니다.</figcaption></figure>
+</header>
+
+<section>
+<h2>학습에 쓰지 않은 실제 녹음에서 기준선을 넘었습니다</h2>
+<dl class="nums">
+<div><dt>방위 오차 10° 이내</dt><dd><b>77→<i>84%</i></b>녹음 30개의 평균. 차이의 95% 구간은 +3.1~+11.1%p</dd></div>
+<div><dt>카메라 화면 안에 드론이 있던 비율</dt><dd><b>82→<i>89%</i></b>화각 30° 카메라를 0.2초마다 움직였을 때. 학습한 3개 중 시연에 쓴 모델 하나의 값</dd></div>
+<div><dt>거짓 경보 1%에서 드론 탐지</dt><dd><b>5→<i>54%</i></b>드론이 없는 실제 야외 소음 2,360개 창으로 문턱을 정했을 때</dd></div>
+</dl>
+<div class="two" id="far"></div>
+<p style="margin-top:20px"><small>회색은 학습이 필요 없는 기준선(SRP-PHAT, 1000~7000Hz), 빨간색은 최종 모델입니다. 모델 값은 초기값을 바꿔 학습한 3개의 평균입니다. 괄호는 2초 창의 수입니다. 거리만으로 난이도가 정해지지 않는 이유는 녹음마다 주변 소음이 다르기 때문으로 보입니다.</small></p>
+</section>
+
+<section class="panel">
+<h2>신경망은 믿을 소리만 고르고, 방향은 물리식이 계산합니다</h2>
+<p><span>처음에는 신경망이 방향까지 바로 답하게 했습니다. 가상 소리에서는 잘 됐지만 실제 녹음에서는 45%만 맞았습니다. 그래서 신경망의 일을 줄였습니다.</span></p>
+<ol class="steps">
+<li><h3>마이크 쌍 비교</h3><p>마이크 8개로 28쌍을 만들고, 소리가 도착한 시각의 차이를 주파수마다 봅니다.</p></li>
+<li><h3>마스크</h3><p>신경망이 드론 소리가 또렷한 시간과 주파수에 높은 점수를 줍니다.</p></li>
+<li><h3>방향 지도</h3><p>마이크 위치로 계산한 시간차와 맞춰 2,040개 방향의 점수를 냅니다. 배열이 바뀌면 위치만 새로 넣습니다.</p></li>
+<li><h3>추적과 카메라</h3><p>드론은 갑자기 멀리 뛰지 않는다는 조건으로 방향을 잇고, 초당 60°까지 카메라를 돌립니다.</p></li>
+</ol>
+</section>
+
+<section class="wide">
+<h2>방향을 잘 맞힌 모델이 경보로는 쓸모없었습니다</h2>
+<p><span>현실에 가깝게 만든 가상 소리만으로도 방향은 가장 잘 맞혔습니다. 하지만 드론이 없는 실제 소음에도 대부분 “있다”고 답했습니다. 시험 녹음에는 늘 드론이 있어서, 다른 소음 데이터로 따로 재기 전에는 드러나지 않았습니다. 실제 야외 소음을 섞자 방향은 2.8%p 내려갔고 탐지는 3%에서 54%로 올랐습니다.</span></p>
+<div id="data" style="margin-top:24px"></div>
+</section>
+
+<section class="panel">
+<h2>데이터부터 고쳐야 했습니다</h2>
+<div class="notes">
+<div><h3>정답이 다른 복사본 2,629개</h3><p>공개 데이터의 두 녹음 뒷부분이 앞부분과 바이트까지 같은데 정답 위치만 달랐습니다. 특정 거리에서만 성능이 떨어지는 이유를 쫓다가 찾았고, 뒤쪽 사본을 뺐습니다.</p></div>
+<div><h3>공개되지 않은 마이크 위치</h3><p>방향 계산에 꼭 필요한 값이라, 드론 위치를 아는 녹음 2개에서 거꾸로 풀었습니다. 한 녹음을 절반씩 나눠 풀어도 가장 큰 차이가 2.6cm였습니다.</p></div>
+<div><h3>고치지 않은 오차</h3><p>두 녹음은 추정이 정답에서 일정하게 10~11° 벗어납니다. 시각이 약 5초 밀린 것으로 추정하지만 확인할 수 없어 그대로 채점했습니다.</p></div>
+<div><h3>시험 녹음은 마지막에</h3><p>모델과 추적 설정은 개발용 5개로만 골랐습니다. 학습한 모델로 시험용을 연 것은 최종 방식을 정한 뒤입니다. 기준선만 그 전에 한 번 재 봤습니다.</p></div>
+</div>
+</section>
+
+<section>
+<h2>아직 안 되는 것</h2>
+<div class="notes">
+<div><h3>먼 드론을 경보로 잡기</h3><p>거짓 경보를 1%로 묶으면 110m보다 먼 드론은 5%만 잡습니다. 방향 추정과 달리 “있다”는 판단이 약합니다.</p></div>
+<div><h3>다른 날의 녹음</h3><p>시험 녹음 30개 중 27개가 같은 날입니다. 다른 날 3개만 보면 기준선 37%, 모델 46%로 둘 다 낮습니다.</p></div>
+<div><h3>현장의 거짓 경보율</h3><p>소음과 드론 녹음의 장비가 달라, 모델이 장비 차이를 일부 이용했을 수 있습니다. 설치할 장소에서 드론 없이 녹음해 다시 재야 합니다.</p></div>
+<div><h3>실제 카메라 연결</h3><p>카메라 움직임은 가상으로 계산했습니다. 통신 지연과 모터 특성은 넣지 않았습니다.</p></div>
+</div>
+</section>
+
+<section class="panel">
+<h2>만든 환경과 자료</h2>
+<div class="two" style="margin-top:0">
+<div><h3>구현</h3><p>Python, PyTorch, NumPy, Unreal Engine 5.8. 파라미터가 약 55만 개인 모델을 RTX 3060 Ti 한 장에서 약 15분 학습합니다. 자동 테스트는 30개입니다.</p></div>
+<div><h3>데이터</h3><p>시험은 <a href="https://zenodo.org/records/6459183">DDL</a>, 학습용 소리는 DroneNoise(University of Salford), SONYC-Backgrounds, <a href="https://huggingface.co/datasets/AISHELL/RealMAN">RealMAN</a>을 썼습니다. 모두 CC BY 4.0입니다. 장면의 나무와 바닥은 Poly Haven(CC0)입니다.</p></div>
+<div><h3>참고한 논문</h3><p><a href="https://arxiv.org/abs/2302.10147">마스크를 쓴 SRP-PHAT</a>, <a href="https://arxiv.org/abs/2211.16958">가상 데이터의 현실감</a>, <a href="https://arxiv.org/abs/2406.19959">RealMAN</a>, <a href="https://arxiv.org/abs/2508.00307">드론 음향 지도</a></p></div>
+</div>
+</section>
+<script>{
+const bar=(v,m)=>`<div class="bar ${m?'m':''}"><i style="width:${v}%"></i><span style="${v>18?`right:${100-v}%;color:${m?'light-dark(#fff,#16191c)':'light-dark(#101214,#fff)'}`:`left:${v}%`}">${v}%</span></div>`;
+const days=[['3월 31일 녹음 27개',[['5~40m',286,95,98],['40~60m',484,63,64],['60~80m',255,98,98],['80~110m',277,81,92],['110~250m',224,38,67]]],['3월 29일 녹음 3개',[['40~60m',140,87,90],['60~80m',52,46,63],['80~110m',265,20,32],['110~250m',169,10,18]]]];
+document.getElementById('far').innerHTML=days.map(([t,r])=>`<div><h3>${t}, 10° 이내 비율</h3>${r.map(([d,n,b,m])=>`<div class="row"><div>${d}<small>(${n}개)</small></div><div>${bar(b)}${bar(m,1)}</div></div>`).join('')}</div>`).join('');
+const rows=[['기준선, 학습 없음',77,5],['단순한 가상 소리',81,37],['현실에 가까운 가상 소리',87,3],['＋ 실제 드론 소리',83,27],['＋ 실제 야외 소음 (최종)',84,54,1]];
+document.getElementById('data').innerHTML=`<div class="row head"><div>학습에 쓴 소리</div><div>방위 10° 이내</div><div>거짓 경보 1%에서 탐지</div></div>`+rows.map(([t,a,b,m])=>`<div class="row"><div>${t}</div><div>${bar(a,m)}</div><div>${bar(b,m)}</div></div>`).join('');
+}</script>
+</body></html>

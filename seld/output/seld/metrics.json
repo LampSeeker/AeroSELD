@@ -1,0 +1,658 @@
+{
+ "clips": 200,
+ "parameters": 836614,
+ "false_alarm": {
+  "forest_only": 0.0,
+  "vehicle_only": 0.010625000111758709
+ },
+ "results": [
+  {
+   "condition": "forest",
+   "snr_db": 10,
+   "model": {
+    "median_deg": 1.3292794227600098,
+    "within_10deg": 1.0
+   },
+   "detected": 1.0,
+   "best_baseline": "1s_phat",
+   "baseline": {
+    "1s_phat": {
+     "median_deg": 0.43611082434654236,
+     "within_10deg": 1.0
+    },
+    "1s_plain": {
+     "median_deg": 0.43745478987693787,
+     "within_10deg": 1.0
+    },
+    "1s_low": {
+     "median_deg": 0.4718838036060333,
+     "within_10deg": 1.0
+    },
+    "2s_phat": {
+     "median_deg": 0.612297534942627,
+     "within_10deg": 0.9549999833106995
+    },
+    "2s_plain": {
+     "median_deg": 0.543926477432251,
+     "within_10deg": 0.9950000047683716
+    },
+    "2s_low": {
+     "median_deg": 0.5492961406707764,
+     "within_10deg": 0.9950000047683716
+    }
+   }
+  },
+  {
+   "condition": "forest",
+   "snr_db": 0,
+   "model": {
+    "median_deg": 1.3559520244598389,
+    "within_10deg": 1.0
+   },
+   "detected": 1.0,
+   "best_baseline": "1s_phat",
+   "baseline": {
+    "1s_phat": {
+     "median_deg": 0.5934728980064392,
+     "within_10deg": 1.0
+    },
+    "1s_plain": {
+     "median_deg": 0.566827654838562,
+     "within_10deg": 1.0
+    },
+    "1s_low": {
+     "median_deg": 0.8740208745002747,
+     "within_10deg": 1.0
+    },
+    "2s_phat": {
+     "median_deg": 0.6602717041969299,
+     "within_10deg": 0.9700000286102295
+    },
+    "2s_plain": {
+     "median_deg": 0.6074850559234619,
+     "within_10deg": 0.9950000047683716
+    },
+    "2s_low": {
+     "median_deg": 0.8554655909538269,
+     "within_10deg": 0.9950000047683716
+    }
+   }
+  },
+  {
+   "condition": "forest",
+   "snr_db": -5,
+   "model": {
+    "median_deg": 1.5750768184661865,
+    "within_10deg": 1.0
+   },
+   "detected": 1.0,
+   "best_baseline": "1s_phat",
+   "baseline": {
+    "1s_phat": {
+     "median_deg": 1.2309876680374146,
+     "within_10deg": 1.0
+    },
+    "1s_plain": {
+     "median_deg": 1.0391050577163696,
+     "within_10deg": 1.0
+    },
+    "1s_low": {
+     "median_deg": 1.465669870376587,
+     "within_10deg": 1.0
+    },
+    "2s_phat": {
+     "median_deg": 1.2070693969726562,
+     "within_10deg": 0.9700000286102295
+    },
+    "2s_plain": {
+     "median_deg": 1.1310770511627197,
+     "within_10deg": 0.9950000047683716
+    },
+    "2s_low": {
+     "median_deg": 1.4077821969985962,
+     "within_10deg": 1.0
+    }
+   }
+  },
+  {
+   "condition": "forest",
+   "snr_db": -10,
+   "model": {
+    "median_deg": 1.7257839441299438,
+    "within_10deg": 1.0
+   },
+   "detected": 1.0,
+   "best_baseline": "1s_low",
+   "baseline": {
+    "1s_phat": {
+     "median_deg": 3.0236854553222656,
+     "within_10deg": 0.925000011920929
+    },
+    "1s_plain": {
+     "median_deg": 2.9086530208587646,
+     "within_10deg": 0.9300000071525574
+    },
+    "1s_low": {
+     "median_deg": 2.789585590362549,
+     "within_10deg": 0.9950000047683716
+    },
+    "2s_phat": {
+     "median_deg": 3.212844133377075,
+     "within_10deg": 0.8600000143051147
+    },
+    "2s_plain": {
+     "median_deg": 2.7771377563476562,
+     "within_10deg": 0.9399999976158142
+    },
+    "2s_low": {
+     "median_deg": 2.4365458488464355,
+     "within_10deg": 0.9750000238418579
+    }
+   }
+  },
+  {
+   "condition": "forest",
+   "snr_db": -15,
+   "model": {
+    "median_deg": 2.8109066486358643,
+    "within_10deg": 1.0
+   },
+   "detected": 1.0,
+   "best_baseline": "2s_low",
+   "baseline": {
+    "1s_phat": {
+     "median_deg": 13.45553207397461,
+     "within_10deg": 0.38499999046325684
+    },
+    "1s_plain": {
+     "median_deg": 14.349445343017578,
+     "within_10deg": 0.38499999046325684
+    },
+    "1s_low": {
+     "median_deg": 7.279229640960693,
+     "within_10deg": 0.7400000095367432
+    },
+    "2s_phat": {
+     "median_deg": 11.950665473937988,
+     "within_10deg": 0.4399999976158142
+    },
+    "2s_plain": {
+     "median_deg": 11.791690826416016,
+     "within_10deg": 0.44999998807907104
+    },
+    "2s_low": {
+     "median_deg": 5.331860542297363,
+     "within_10deg": 0.9100000262260437
+    }
+   }
+  },
+  {
+   "condition": "forest",
+   "snr_db": -20,
+   "model": {
+    "median_deg": 5.147459983825684,
+    "within_10deg": 0.9049999713897705
+   },
+   "detected": 0.9931249618530273,
+   "best_baseline": "2s_low",
+   "baseline": {
+    "1s_phat": {
+     "median_deg": 39.18924331665039,
+     "within_10deg": 0.10000000149011612
+    },
+    "1s_plain": {
+     "median_deg": 56.71780014038086,
+     "within_10deg": 0.05000000074505806
+    },
+    "1s_low": {
+     "median_deg": 16.47164535522461,
+     "within_10deg": 0.20499999821186066
+    },
+    "2s_phat": {
+     "median_deg": 37.27384567260742,
+     "within_10deg": 0.07999999821186066
+    },
+    "2s_plain": {
+     "median_deg": 48.7465705871582,
+     "within_10deg": 0.04500000178813934
+    },
+    "2s_low": {
+     "median_deg": 12.615385055541992,
+     "within_10deg": 0.3700000047683716
+    }
+   }
+  },
+  {
+   "condition": "vehicle",
+   "snr_db": 10,
+   "model": {
+    "median_deg": 2.1212642192840576,
+    "within_10deg": 1.0
+   },
+   "detected": 1.0,
+   "best_baseline": "1s_phat",
+   "baseline": {
+    "1s_phat": {
+     "median_deg": 0.5051296949386597,
+     "within_10deg": 0.9900000095367432
+    },
+    "1s_plain": {
+     "median_deg": 83.25962829589844,
+     "within_10deg": 0.0949999988079071
+    },
+    "1s_low": {
+     "median_deg": 77.22421264648438,
+     "within_10deg": 0.0
+    },
+    "2s_phat": {
+     "median_deg": 0.6573014259338379,
+     "within_10deg": 0.9700000286102295
+    },
+    "2s_plain": {
+     "median_deg": 82.84745788574219,
+     "within_10deg": 0.06499999761581421
+    },
+    "2s_low": {
+     "median_deg": 77.07369232177734,
+     "within_10deg": 0.0
+    }
+   }
+  },
+  {
+   "condition": "vehicle",
+   "snr_db": 0,
+   "model": {
+    "median_deg": 1.9635370969772339,
+    "within_10deg": 1.0
+   },
+   "detected": 1.0,
+   "best_baseline": "1s_phat",
+   "baseline": {
+    "1s_phat": {
+     "median_deg": 0.7255071997642517,
+     "within_10deg": 0.9300000071525574
+    },
+    "1s_plain": {
+     "median_deg": 81.83755493164062,
+     "within_10deg": 0.09000000357627869
+    },
+    "1s_low": {
+     "median_deg": 77.63272094726562,
+     "within_10deg": 0.009999999776482582
+    },
+    "2s_phat": {
+     "median_deg": 0.8897745609283447,
+     "within_10deg": 0.9100000262260437
+    },
+    "2s_plain": {
+     "median_deg": 82.05644226074219,
+     "within_10deg": 0.0949999988079071
+    },
+    "2s_low": {
+     "median_deg": 78.03874206542969,
+     "within_10deg": 0.014999999664723873
+    }
+   }
+  },
+  {
+   "condition": "vehicle",
+   "snr_db": -5,
+   "model": {
+    "median_deg": 1.924781084060669,
+    "within_10deg": 1.0
+   },
+   "detected": 1.0,
+   "best_baseline": "2s_phat",
+   "baseline": {
+    "1s_phat": {
+     "median_deg": 1.6264228820800781,
+     "within_10deg": 0.6949999928474426
+    },
+    "1s_plain": {
+     "median_deg": 92.04267883300781,
+     "within_10deg": 0.07999999821186066
+    },
+    "1s_low": {
+     "median_deg": 90.90283203125,
+     "within_10deg": 0.004999999888241291
+    },
+    "2s_phat": {
+     "median_deg": 1.3263319730758667,
+     "within_10deg": 0.7749999761581421
+    },
+    "2s_plain": {
+     "median_deg": 92.35990142822266,
+     "within_10deg": 0.07999999821186066
+    },
+    "2s_low": {
+     "median_deg": 91.04718017578125,
+     "within_10deg": 0.004999999888241291
+    }
+   }
+  },
+  {
+   "condition": "vehicle",
+   "snr_db": -10,
+   "model": {
+    "median_deg": 3.1384353637695312,
+    "within_10deg": 0.98499995470047
+   },
+   "detected": 1.0,
+   "best_baseline": "2s_phat",
+   "baseline": {
+    "1s_phat": {
+     "median_deg": 62.87026596069336,
+     "within_10deg": 0.2849999964237213
+    },
+    "1s_plain": {
+     "median_deg": 80.82571411132812,
+     "within_10deg": 0.08500000089406967
+    },
+    "1s_low": {
+     "median_deg": 76.85704040527344,
+     "within_10deg": 0.004999999888241291
+    },
+    "2s_phat": {
+     "median_deg": 61.10514831542969,
+     "within_10deg": 0.30000001192092896
+    },
+    "2s_plain": {
+     "median_deg": 81.86002349853516,
+     "within_10deg": 0.05999999865889549
+    },
+    "2s_low": {
+     "median_deg": 76.85704040527344,
+     "within_10deg": 0.004999999888241291
+    }
+   }
+  },
+  {
+   "condition": "vehicle",
+   "snr_db": -15,
+   "model": {
+    "median_deg": 4.713597774505615,
+    "within_10deg": 0.8299999833106995
+   },
+   "detected": 0.98499995470047,
+   "best_baseline": "1s_phat",
+   "baseline": {
+    "1s_phat": {
+     "median_deg": 70.35204315185547,
+     "within_10deg": 0.10000000149011612
+    },
+    "1s_plain": {
+     "median_deg": 71.84892272949219,
+     "within_10deg": 0.07000000029802322
+    },
+    "1s_low": {
+     "median_deg": 69.95354461669922,
+     "within_10deg": 0.004999999888241291
+    },
+    "2s_phat": {
+     "median_deg": 70.5633544921875,
+     "within_10deg": 0.07999999821186066
+    },
+    "2s_plain": {
+     "median_deg": 72.84412384033203,
+     "within_10deg": 0.06499999761581421
+    },
+    "2s_low": {
+     "median_deg": 71.15245819091797,
+     "within_10deg": 0.004999999888241291
+    }
+   }
+  },
+  {
+   "condition": "vehicle",
+   "snr_db": -20,
+   "model": {
+    "median_deg": 9.001716613769531,
+    "within_10deg": 0.574999988079071
+   },
+   "detected": 0.9237499833106995,
+   "best_baseline": "2s_phat",
+   "baseline": {
+    "1s_phat": {
+     "median_deg": 74.35054779052734,
+     "within_10deg": 0.02500000037252903
+    },
+    "1s_plain": {
+     "median_deg": 69.32524871826172,
+     "within_10deg": 0.029999999329447746
+    },
+    "1s_low": {
+     "median_deg": 79.23829650878906,
+     "within_10deg": 0.009999999776482582
+    },
+    "2s_phat": {
+     "median_deg": 65.16093444824219,
+     "within_10deg": 0.04500000178813934
+    },
+    "2s_plain": {
+     "median_deg": 72.92330932617188,
+     "within_10deg": 0.019999999552965164
+    },
+    "2s_low": {
+     "median_deg": 83.07157897949219,
+     "within_10deg": 0.009999999776482582
+    }
+   }
+  },
+  {
+   "condition": "new_drone",
+   "snr_db": 10,
+   "model": {
+    "median_deg": 1.641036868095398,
+    "within_10deg": 1.0
+   },
+   "detected": 1.0,
+   "best_baseline": "1s_phat",
+   "baseline": {
+    "1s_phat": {
+     "median_deg": 0.41637101769447327,
+     "within_10deg": 1.0
+    },
+    "1s_plain": {
+     "median_deg": 0.41637101769447327,
+     "within_10deg": 1.0
+    },
+    "1s_low": {
+     "median_deg": 0.45370304584503174,
+     "within_10deg": 1.0
+    },
+    "2s_phat": {
+     "median_deg": 0.5464388728141785,
+     "within_10deg": 0.9750000238418579
+    },
+    "2s_plain": {
+     "median_deg": 0.5482264161109924,
+     "within_10deg": 0.9900000095367432
+    },
+    "2s_low": {
+     "median_deg": 0.5848376154899597,
+     "within_10deg": 0.9950000047683716
+    }
+   }
+  },
+  {
+   "condition": "new_drone",
+   "snr_db": 0,
+   "model": {
+    "median_deg": 1.4317649602890015,
+    "within_10deg": 1.0
+   },
+   "detected": 1.0,
+   "best_baseline": "1s_phat",
+   "baseline": {
+    "1s_phat": {
+     "median_deg": 0.5105240941047668,
+     "within_10deg": 1.0
+    },
+    "1s_plain": {
+     "median_deg": 0.5043543577194214,
+     "within_10deg": 1.0
+    },
+    "1s_low": {
+     "median_deg": 0.7060983180999756,
+     "within_10deg": 1.0
+    },
+    "2s_phat": {
+     "median_deg": 0.5961047410964966,
+     "within_10deg": 0.9950000047683716
+    },
+    "2s_plain": {
+     "median_deg": 0.5961047410964966,
+     "within_10deg": 1.0
+    },
+    "2s_low": {
+     "median_deg": 0.69068843126297,
+     "within_10deg": 0.9950000047683716
+    }
+   }
+  },
+  {
+   "condition": "new_drone",
+   "snr_db": -5,
+   "model": {
+    "median_deg": 1.7473087310791016,
+    "within_10deg": 1.0
+   },
+   "detected": 1.0,
+   "best_baseline": "1s_phat",
+   "baseline": {
+    "1s_phat": {
+     "median_deg": 0.8524867296218872,
+     "within_10deg": 1.0
+    },
+    "1s_plain": {
+     "median_deg": 0.8113240003585815,
+     "within_10deg": 1.0
+    },
+    "1s_low": {
+     "median_deg": 1.0900217294692993,
+     "within_10deg": 1.0
+    },
+    "2s_phat": {
+     "median_deg": 0.9520328640937805,
+     "within_10deg": 0.9700000286102295
+    },
+    "2s_plain": {
+     "median_deg": 0.9385778307914734,
+     "within_10deg": 1.0
+    },
+    "2s_low": {
+     "median_deg": 1.2412774562835693,
+     "within_10deg": 1.0
+    }
+   }
+  },
+  {
+   "condition": "new_drone",
+   "snr_db": -10,
+   "model": {
+    "median_deg": 2.122002124786377,
+    "within_10deg": 1.0
+   },
+   "detected": 1.0,
+   "best_baseline": "1s_low",
+   "baseline": {
+    "1s_phat": {
+     "median_deg": 2.06734299659729,
+     "within_10deg": 0.9649999737739563
+    },
+    "1s_plain": {
+     "median_deg": 2.1054279804229736,
+     "within_10deg": 0.9850000143051147
+    },
+    "1s_low": {
+     "median_deg": 2.195172071456909,
+     "within_10deg": 1.0
+    },
+    "2s_phat": {
+     "median_deg": 2.0304722785949707,
+     "within_10deg": 0.9549999833106995
+    },
+    "2s_plain": {
+     "median_deg": 2.0288329124450684,
+     "within_10deg": 0.9900000095367432
+    },
+    "2s_low": {
+     "median_deg": 1.9918391704559326,
+     "within_10deg": 0.9950000047683716
+    }
+   }
+  },
+  {
+   "condition": "new_drone",
+   "snr_db": -15,
+   "model": {
+    "median_deg": 2.9814374446868896,
+    "within_10deg": 0.9950000047683716
+   },
+   "detected": 1.0,
+   "best_baseline": "2s_low",
+   "baseline": {
+    "1s_phat": {
+     "median_deg": 7.154561519622803,
+     "within_10deg": 0.5600000023841858
+    },
+    "1s_plain": {
+     "median_deg": 9.210404396057129,
+     "within_10deg": 0.5299999713897705
+    },
+    "1s_low": {
+     "median_deg": 5.771324157714844,
+     "within_10deg": 0.8849999904632568
+    },
+    "2s_phat": {
+     "median_deg": 6.896058082580566,
+     "within_10deg": 0.6100000143051147
+    },
+    "2s_plain": {
+     "median_deg": 6.007172584533691,
+     "within_10deg": 0.6449999809265137
+    },
+    "2s_low": {
+     "median_deg": 4.391729831695557,
+     "within_10deg": 0.9599999785423279
+    }
+   }
+  },
+  {
+   "condition": "new_drone",
+   "snr_db": -20,
+   "model": {
+    "median_deg": 5.080951690673828,
+    "within_10deg": 0.9249999523162842
+   },
+   "detected": 1.0,
+   "best_baseline": "2s_low",
+   "baseline": {
+    "1s_phat": {
+     "median_deg": 36.70509719848633,
+     "within_10deg": 0.15000000596046448
+    },
+    "1s_plain": {
+     "median_deg": 45.65101623535156,
+     "within_10deg": 0.125
+    },
+    "1s_low": {
+     "median_deg": 12.557005882263184,
+     "within_10deg": 0.35499998927116394
+    },
+    "2s_phat": {
+     "median_deg": 29.53081512451172,
+     "within_10deg": 0.1599999964237213
+    },
+    "2s_plain": {
+     "median_deg": 46.110496520996094,
+     "within_10deg": 0.0949999988079071
+    },
+    "2s_low": {
+     "median_deg": 10.531827926635742,
+     "within_10deg": 0.4650000035762787
+    }
+   }
+  }
+ ]
+}

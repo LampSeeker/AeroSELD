@@ -1,0 +1,12 @@
+{
+  "psnr_db": 31.97818847859888,
+  "parameters": 6244,
+  "seconds": 7.096130097999975,
+  "device": "cpu",
+  "steps": 500,
+  "width": 48,
+  "size": 32,
+  "samples": 48,
+  "batch": 256,
+  "torch": "2.10.0+cpu"
+}
