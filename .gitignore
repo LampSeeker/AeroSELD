@@ -45,3 +45,6 @@ DroneSim/Content/FOB/Fab/
 /_orca_workspace/04_sim_bridge/*.log
 /_orca_workspace/02_custom_assets/textures_raw/
 /_orca_workspace/02_custom_assets/textures_ready/
+
+# Local source recordings and prepared loops
+/_orca_workspace/04_sim_bridge/assets/

@@ -73,6 +73,10 @@ py -3.13 .\_orca_workspace\04_sim_bridge\report_network.py .\DroneSim\Saved\Logs
 
 ## UDP v2와 실측 재생
 
+`4`는 쿼드콥터 메시와 WAV 프리셋을 전환합니다. `F5`는 SELD 입력을 합성과 WAV 우선 모드 사이에서 전환하며, `Tab`은 레이더를 확대하거나 축소합니다. 로컬 WAV 경로를 바꿀 경우 브릿지의 `--wav-dir`과 UE 실행 스크립트의 `-WavDir`에 같은 경로를 지정합니다.
+
+v2 요청에서 `audio_preset`은 클래스 폴더 내 WAV의 확장자 없는 이름이고, `audio_source`는 시작 모드를 따르는 빈 문자열 또는 런타임 오버라이드(`synthetic`, `hybrid`)입니다. 브릿지는 `audio_revision`을 응답에 돌려보내 UE가 전환 전 응답을 무시할 수 있게 합니다. 응답의 `audio_source`는 실제 입력(`SYNTH`, `REAL-WAV`, `RECORDED`)이며, `audio_clip`은 실제 사용한 WAV 이름입니다.
+
 UE는 루프백 UDP 50050으로 5 Hz에 `v=2`, `type=scene`, `session`, `seq`, `flight_epoch`, `source_class`, `sensors_cm`, `source_cm`, `ground_z_cm`(`network_cm` 포함)를 송신한다. 브릿지는 `seld/aeroseld_conformer.py`(`seld/weights/aeroseld_conformer.pt`, Depthwise Separable Conformer + Multi-ACCDOA)로 10개 어레이(7노드 분산 + 3노드 기준선)를 약 `1.67 Hz` 주기(`1.28 s` 시간창)로 동시 추론해 `type=doa`를 반환한다. 응답에는 `predicted_class`, `class_confidence`, `is_clutter`가 추가되며, 다수 노드가 `Ambient_Clutter`로 판별하면 `is_clutter=true`로 삼각측량을 차단(`CLUTTER REJECTED`)하고 유효 비행체 노드만으로 RANSAC + WLS 3D 위치를 산출한다. 상세 AI 식별·SNR 벤치마크는 [AI SELD 벤치마크](../../docs/ai-seld-benchmark.md)에 정리되어 있다. `--fob`을 생략하면 기존 [v1 규격](bridge_protocol.md)을 사용한다.
 
 장면에 `network_cm`이 있으면 7배열과 기존 기준선 3배열을 같은 신호로 최대 약 0.83 Hz에서 추론한다. 응답의 `network`에 양·음 고각의 `bearings`, `fix_cm`, `inliers`, `baseline_fix_cm`을 보낸다. 7배열은 RANSAC으로 이상치를 제외한 뒤 신뢰도와 거리를 가중해 위치를 푼다. 기존 3배열은 6 m RMS 잔차 기준을 사용한다. 7배열 화면의 응답 유효 시간은 2초다. 실측 NPZ 재생은 기존 3배열 경로를 사용한다.

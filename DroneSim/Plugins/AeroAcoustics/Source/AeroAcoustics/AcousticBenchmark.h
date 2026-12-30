@@ -40,6 +40,9 @@ public:
 private:
     void StartFlight();
     void StartAudio();
+    void ApplyTargetMesh();
+    void RefreshAudio(const FString& Clip);
+    void InvalidateAudioSource();
     void SelectSourceSignature(int32 ClassIndex);
     void RebuildProceduralAudio(int32 ClassIndex);
     FString GetShortClassLabel() const;
@@ -99,6 +102,11 @@ private:
     bool bNetworkReady = false;
     bool bNetworkLocated = false;
     int32 SourceClassIndex = 0;
+    int32 TargetPreset = 0;
+    int32 AudioRevision = 0;
+    FString AudioOverride;
+    FString InputSource;
+    FString PlayingClip;
     FString PredictedClass = TEXT("Quadcopter_Small");
     double ClassConfidence = 0.0;
     bool bIsClutter = false;

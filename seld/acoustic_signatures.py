@@ -10,6 +10,8 @@ Classes:
 from __future__ import annotations
 
 import math
+from pathlib import Path
+import wave
 from dataclasses import dataclass
 import numpy as np
 import torch
@@ -33,6 +35,45 @@ HUD_SHORT_LABELS: dict[str, str] = {
 
 AIRCRAFT_CLASS_INDICES: tuple[int, ...] = (0, 1, 2)
 CLUTTER_CLASS_INDEX: int = 3
+
+
+AUDIO_SOURCES = ("synthetic", "wav", "hybrid")
+DEFAULT_WAV_DIR = Path(__file__).resolve().parents[1] / "_orca_workspace/04_sim_bridge/assets/wav"
+WAV_CLASSES = ("quadcopter", "fixed_wing", "helicopter", "clutter")
+
+
+def load_wav_pool(directory: Path) -> dict[str, dict[str, np.ndarray]]:
+    pool = {}
+    for name, folder in zip(CLASS_NAMES, WAV_CLASSES):
+        clips = {}
+        for path in sorted((directory / folder).glob("*.wav")):
+            with wave.open(str(path), "rb") as wav:
+                if (wav.getframerate(), wav.getnchannels(), wav.getsampwidth()) != (SR, 1, 2):
+                    raise ValueError(f"{path}: expected 16 kHz mono PCM16")
+                pcm = np.frombuffer(wav.readframes(wav.getnframes()), dtype="<i2")
+                if len(pcm) < 2 or len(pcm) != wav.getnframes() or not pcm.any():
+                    raise ValueError(f"{path}: expected a complete, non-silent clip")
+                clips[path.stem] = pcm.astype(np.float32) / 32768.0
+        pool[name] = clips
+    return pool
+
+
+def select_wav(pool, class_name, preset, mode):
+    if mode == "synthetic":
+        return None
+    clips = pool.get(class_name, {})
+    clip = clips.get(preset) if preset else next(iter(clips.values()), None)
+    if clip is None and mode == "wav":
+        raise ValueError(f"No WAV for {class_name} ({preset or 'default'})")
+    return clip
+
+
+def wav_samples(clip, cursor, count):
+    return clip[(cursor + np.arange(count)) % len(clip)]
+
+
+# Hold out complete recordings, including both types of clutter.
+WAV_HOLDOUT = {"drone_hexa_h520e_payload", "birds_dawn_03", "wind_gust_03"}
 
 
 def _rms_normalize_np(wave: np.ndarray, target_rms: float = 1.0) -> np.ndarray:

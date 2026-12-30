@@ -2,8 +2,8 @@
   "overall_accuracy_pct": 100.0,
   "clutter_rejection_rate_pct": 100.0,
   "aircraft_false_rejection_pct": 0.0,
-  "aircraft_doa_median_deg": 5.44,
-  "aircraft_doa_p90_deg": 13.63,
+  "aircraft_doa_median_deg": 6.25,
+  "aircraft_doa_p90_deg": 15.17,
   "per_class_accuracy_pct": {
     "Quadcopter_Small": 100.0,
     "FixedWing_UAV": 100.0,
@@ -12,49 +12,64 @@
   },
   "per_class_doa_deg": {
     "Quadcopter_Small": {
-      "median_deg": 5.89,
-      "p90_deg": 14.59
+      "median_deg": 7.41,
+      "p90_deg": 17.32
     },
     "FixedWing_UAV": {
-      "median_deg": 4.82,
-      "p90_deg": 13.37
+      "median_deg": 4.91,
+      "p90_deg": 11.08
     },
     "Helicopter_Heavy": {
-      "median_deg": 5.55,
-      "p90_deg": 13.42
+      "median_deg": 6.5,
+      "p90_deg": 13.21
     },
     "Ambient_Clutter": {
-      "median_deg": 6.63,
-      "p90_deg": 24.08
+      "median_deg": 8.25,
+      "p90_deg": 34.82
     }
   },
   "confusion_matrix": [
     [
-      480,
+      64,
       0,
       0,
       0
     ],
     [
       0,
-      480,
+      64,
       0,
       0
     ],
     [
       0,
       0,
-      480,
+      64,
       0
     ],
     [
       0,
       0,
       0,
-      480
+      64
     ]
   ],
+  "training_wavs": {
+    "Quadcopter_Small": [
+      "drone_large_matrice300",
+      "drone_large_matrice300_payload",
+      "drone_small_249g"
+    ],
+    "FixedWing_UAV": [],
+    "Helicopter_Heavy": [],
+    "Ambient_Clutter": [
+      "birds_dawn_01",
+      "birds_dawn_02",
+      "wind_gust_01",
+      "wind_gust_02"
+    ]
+  },
   "num_parameters": 555120,
-  "train_steps": 700,
-  "train_seconds": 83.79
+  "train_steps": 100,
+  "train_seconds": 25.99
 }

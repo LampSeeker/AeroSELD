@@ -17,7 +17,7 @@ from uuid import UUID
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "seld"))
-from acoustic_signatures import CLASS_NAMES, CLUTTER_CLASS_INDEX
+from acoustic_signatures import AUDIO_SOURCES, CLASS_NAMES, DEFAULT_WAV_DIR, load_wav_pool, select_wav, wav_samples, CLUTTER_CLASS_INDEX
 from doa import C, FRAME, MICS, SR, locate
 from fob_fusion import fuse_ai_seld_network
 
@@ -47,6 +47,7 @@ class Scene:
     node_distance_m: np.ndarray
     mic_distance_m: np.ndarray
     source_class: str = "Quadcopter_Small"
+    audio_preset: str = ""
 
 
 @dataclass(frozen=True)
@@ -100,20 +101,27 @@ def parse_scene(data: bytes) -> Scene:
     source_class = message.get("source_class", "Quadcopter_Small")
     if not isinstance(source_class, str) or source_class not in CLASS_NAMES:
         source_class = "Quadcopter_Small"
-    return Scene(session, seq, sensors, targets, node_distance, mic_distance, source_class)
+    preset = message.get("audio_preset", "")
+    if not isinstance(preset, str) or len(preset) > 128:
+        raise ValueError("invalid audio_preset")
+    return Scene(session, seq, sensors, targets, node_distance, mic_distance, source_class, preset)
 
 
 class AcousticStream:
-    def __init__(self, seed: int = 0):
+    def __init__(self, seed: int = 0, audio_source="hybrid", wav_dir=DEFAULT_WAV_DIR):
+        self.audio_source = audio_source
+        self.pool = load_wav_pool(wav_dir) if audio_source != "synthetic" else {}
         self.rng = np.random.default_rng(seed)
         self.previous: Scene | None = None
         self.history = np.zeros((len(TARGET_IDS), HISTORY_FRAMES))
         self.phase = self.rng.uniform(0, 2 * np.pi, (len(TARGET_IDS), 12))
 
     def render(self, scene: Scene, *, discontinuous: bool = False) -> AudioChunk:
+        clip = select_wav(self.pool, scene.source_class, scene.audio_preset, self.audio_source)
         previous = self.previous
         discontinuous = discontinuous or previous is None or (
             previous.session != scene.session or previous.seq + 1 != scene.seq
+            or (previous.source_class, previous.audio_preset) != (scene.source_class, scene.audio_preset)
         )
         if discontinuous:
             self.history.fill(0)
@@ -132,6 +140,8 @@ class AcousticStream:
             angles = 2 * np.pi * rotor_hz * harmonic * t
             tones = (np.sin(angles + self.phase[target, :, None]) / harmonic).sum(axis=0)
             emitted = 0.15 * (tones + 0.5 * self.rng.standard_normal(CHUNK_FRAMES))
+            if clip is not None:
+                emitted = wav_samples(clip, scene.seq * CHUNK_FRAMES + target * (len(clip) // 2), CHUNK_FRAMES)
             source = np.concatenate((self.history[target], emitted))
             stems[target] = np.interp(read_at[target], HISTORY_AXIS, source) / np.maximum(1.0, distance[target])
             self.history[target] = source[-HISTORY_FRAMES:]
@@ -193,10 +203,10 @@ def save_chunk(directory: Path, chunk: AudioChunk) -> None:
         temporary.unlink(missing_ok=True)
 
 
-def serve(host: str, port: int, mode: str, audio_dir: Path | None) -> None:
+def serve(host: str, port: int, mode: str, audio_dir: Path | None, audio_source="hybrid", wav_dir=DEFAULT_WAV_DIR) -> None:
     if audio_dir is not None:
         audio_dir.mkdir(parents=True, exist_ok=True)
-    stream = AcousticStream()
+    stream = AcousticStream(audio_source=audio_source, wav_dir=wav_dir)
     active = None
     last_seq = -1
     last_received = 0.0
@@ -221,7 +231,11 @@ def serve(host: str, port: int, mode: str, audio_dir: Path | None) -> None:
                 continue
             if not new_sender and scene.seq <= last_seq:
                 continue
-            chunk = stream.render(scene, discontinuous=new_sender)
+            try:
+                chunk = stream.render(scene, discontinuous=new_sender)
+            except ValueError as error:
+                logging.warning("Dropped scene: %s", error)
+                continue
             active, last_seq, last_received = sender, scene.seq, now
             if mode == "doa":
                 response = json.dumps(doa_packet(chunk), separators=(",", ":"), allow_nan=False).encode("utf-8")
@@ -239,6 +253,8 @@ def main() -> None:
     parser.add_argument("--port", type=int, default=DEFAULT_PORT)
     parser.add_argument("--mode", choices=("doa", "audio"), default="doa")
     parser.add_argument("--audio-dir", type=Path, help="Write one NPZ per accepted scene")
+    parser.add_argument("--audio-source", choices=AUDIO_SOURCES, default="hybrid")
+    parser.add_argument("--wav-dir", type=Path, default=DEFAULT_WAV_DIR)
     args = parser.parse_args()
     if not 1 <= args.port <= 65535:
         parser.error("--port must be in 1..65535")
@@ -246,7 +262,7 @@ def main() -> None:
         parser.error("--mode audio requires --audio-dir")
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
     try:
-        serve(args.host, args.port, args.mode, args.audio_dir)
+        serve(args.host, args.port, args.mode, args.audio_dir, args.audio_source, args.wav_dir)
     except KeyboardInterrupt:
         return
 

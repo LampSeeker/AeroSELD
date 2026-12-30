@@ -36,6 +36,7 @@ from acoustic_signatures import (
     SPEED_OF_SOUND,
     SR,
     synthesize_class_batch,
+    DEFAULT_WAV_DIR, WAV_HOLDOUT, load_wav_pool, wav_samples,
 )
 
 WINDOW_SAMPLES = 20480  # 1.28 s @ 16 kHz -> 128 STFT frames @ 10 ms hop -> 32 output frames @ 40 ms
@@ -481,6 +482,7 @@ def generate_training_batch(
     batch_per_class: int,
     device: torch.device,
     mics_gpu: torch.Tensor,
+    wav_pool=None,
 ) -> tuple[torch.Tensor, torch.Tensor]:
     """Generate balanced 4-class + overlapping multi-source 8-channel scenes on GPU."""
     pad = 2400
@@ -496,6 +498,12 @@ def generate_training_batch(
         b = batch_per_class
         mono = synthesize_class_batch(c_idx, gen, b, total_len, device)
 
+        clips = tuple((wav_pool or {}).get(CLASS_NAMES[c_idx], {}).values())
+        if clips:
+            for row in range(0, b, 2):
+                clip = clips[int(torch.randint(len(clips), (), generator=gen, device=device))]
+                start = int(torch.randint(len(clip), (), generator=gen, device=device))
+                mono[row] = torch.from_numpy(wav_samples(clip, start, total_len)).to(device)
         # Sample 3D range (25..1350 m), full 360 azimuth, elevation (-28..+72 deg for ridge/valley geometry)
         az = 2.0 * math.pi * torch.rand((b,), generator=gen, device=device)
         el = torch.deg2rad(-28.0 + 100.0 * torch.rand((b,), generator=gen, device=device))
@@ -725,15 +733,25 @@ def train_and_save(
     steps: int = 750,
     batch_per_class: int = 16,
     lr: float = 1.8e-3,
+    resume: Path | None = None,
+    wav_dir: Path | None = None,
 ) -> dict:
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    if device.type == "cpu":
+        torch.set_num_threads(min(6, torch.get_num_threads()))
     torch.manual_seed(42)
-    model = AeroSeldConformer().to(device)
+    pool = None
+    if wav_dir is not None:
+        pool = {name: {key: clip for key, clip in clips.items() if key not in WAV_HOLDOUT}
+                for name, clips in load_wav_pool(wav_dir).items()}
+        if not any(pool.values()):
+            raise ValueError("No training WAV files in the audio pool")
+    model = load_pretrained_conformer(resume, device=device) if resume else AeroSeldConformer().to(device)
     n_params = sum(p.numel() for p in model.parameters())
     print(f"Training AeroSeldConformer ({n_params:,} params) on {device} for {steps} steps...")
 
     opt = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=1e-4)
-    sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=steps, eta_min=1e-4)
+    sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=steps, eta_min=min(1e-4, lr / 3))
     mics_gpu = torch.from_numpy(CUBE_MICS_M).to(device)
     gen = torch.Generator(device=device).manual_seed(1337)
 
@@ -741,7 +759,7 @@ def train_and_save(
     running_loss = 0.0
     model.train()
     for step in range(1, steps + 1):
-        audio, tgt = generate_training_batch(gen, batch_per_class, device, mics_gpu)
+        audio, tgt = generate_training_batch(gen, batch_per_class, device, mics_gpu, pool)
         pred = model(audio)
         loss = adpit_multi_accdoa_loss(pred, tgt)
         opt.zero_grad(set_to_none=True)
@@ -756,19 +774,10 @@ def train_and_save(
             avg_loss = running_loss / denom
             running_loss = 0.0
             print(f"  step {step:4d}/{steps} | loss={avg_loss:.4f} | elapsed={time.perf_counter() - t0:.1f}s", flush=True)
-            output_path.parent.mkdir(parents=True, exist_ok=True)
-            torch.save(
-                {
-                    "arch": "AeroSeldConformer_MultiACCDOA_v1",
-                    "class_names": list(CLASS_NAMES),
-                    "window_samples": WINDOW_SAMPLES,
-                    "sr": SR,
-                    "state_dict": {k: v.detach().cpu() for k, v in model.state_dict().items()},
-                },
-                output_path,
-            )
 
-    metrics = evaluate_model(model, device=device, num_batches=30, batch_per_class=16)
+    metrics = evaluate_model(model, device=device, num_batches=8 if pool else 30, batch_per_class=8 if pool else 16)
+    if pool is not None:
+        metrics["training_wavs"] = {name: sorted(clips) for name, clips in pool.items()}
     metrics["num_parameters"] = n_params
     metrics["train_steps"] = steps
     metrics["train_seconds"] = round(time.perf_counter() - t0, 2)
@@ -799,9 +808,15 @@ def main() -> None:
     parser.add_argument("--steps", type=int, default=750)
     parser.add_argument("--batch-per-class", type=int, default=16)
     parser.add_argument("--out", type=Path, default=DEFAULT_CHECKPOINT)
+    parser.add_argument("--adapt", type=Path, help="Fine-tune this checkpoint using synthetic and WAV scenes")
+    parser.add_argument("--lr", type=float)
+    parser.add_argument("--wav-dir", type=Path, default=DEFAULT_WAV_DIR)
     args = parser.parse_args()
-    if args.train:
-        train_and_save(output_path=args.out, steps=args.steps, batch_per_class=args.batch_per_class)
+    if args.train or args.adapt:
+        train_and_save(output_path=args.out, steps=args.steps, batch_per_class=args.batch_per_class,
+                       lr=args.lr if args.lr is not None else (3e-4 if args.adapt else 1.8e-3),
+                       resume=args.adapt,
+                       wav_dir=args.wav_dir if args.adapt else None)
     else:
         model = load_pretrained_conformer(args.out)
         print(f"Loaded {args.out} ({sum(p.numel() for p in model.parameters()):,} params)")

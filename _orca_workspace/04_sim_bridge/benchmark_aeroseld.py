@@ -20,7 +20,7 @@ for p in (str(BRIDGE_DIR), str(SELD_DIR)):
     if p not in sys.path:
         sys.path.insert(0, p)
 
-from acoustic_signatures import CLASS_NAMES, HUD_SHORT_LABELS
+from acoustic_signatures import CLASS_NAMES, DEFAULT_WAV_DIR, HUD_SHORT_LABELS, WAV_HOLDOUT, load_wav_pool
 from aeroseld_conformer import (
     CUBE_MICS_M,
     DEFAULT_CHECKPOINT,
@@ -72,7 +72,8 @@ def _interp_route(route_cm: np.ndarray, times: np.ndarray, t: float) -> np.ndarr
     return route_cm[seg] + alpha * (route_cm[seg + 1] - route_cm[seg])
 
 
-def run_flight_benchmark(device_name: str) -> dict:
+def run_flight_benchmark(device_name: str, checkpoint=DEFAULT_CHECKPOINT, *,
+                         audio_source="synthetic", wav_dir=DEFAULT_WAV_DIR, cases=None) -> dict:
     nodes_cm, route_cm = _load_plan()
     times = _route_timeline(route_cm)
     duration = float(times[-1])
@@ -85,7 +86,9 @@ def run_flight_benchmark(device_name: str) -> dict:
     }
 
     ns = argparse.Namespace(
-        checkpoint=DEFAULT_CHECKPOINT,
+        checkpoint=checkpoint,
+        audio_source=audio_source,
+        wav_dir=wav_dir,
         device=device_name,
         reflection_gain=0.45,
         default_class="Quadcopter_Small",
@@ -95,7 +98,11 @@ def run_flight_benchmark(device_name: str) -> dict:
     bench = Benchmark(ns)
 
     flight_results: dict[str, dict] = {}
-    for cls_idx, cls_name in enumerate(CLASS_NAMES):
+    if cases is None:
+        cases = [(name, "") for name in CLASS_NAMES]
+    for cls_idx, (cls_name, preset) in enumerate(cases):
+        bench.rng = np.random.default_rng(42)
+        bench.sig_gen = type(bench.sig_gen)(seed=42)
         session = str(uuid.uuid4())
         total_steps = int(duration / 0.2)
         correct_cls = 0
@@ -117,6 +124,7 @@ def run_flight_benchmark(device_name: str) -> dict:
                 "seq": seq,
                 "flight_epoch": cls_idx + 1,
                 "source_class": cls_name,
+                "audio_preset": preset,
                 "ground_z_cm": 0.0,
                 "source_cm": src_cm.tolist(),
                 "sensors_cm": sensors_cm,
@@ -126,6 +134,7 @@ def run_flight_benchmark(device_name: str) -> dict:
             if reply is None:
                 continue
 
+            assert reply["audio_source"] == ("REAL-WAV" if audio_source == "wav" else "SYNTH")
             # Verify required UDP v2 AI fields exist
             assert {"predicted_class", "class_confidence", "is_clutter"} <= reply.keys()
             total_replies += 1
@@ -169,7 +178,8 @@ def run_flight_benchmark(device_name: str) -> dict:
                 "fix3_median_m": round(float(median(e3)), 2) if e3 else None,
             }
 
-        flight_results[cls_name] = {
+        flight_results[preset or cls_name] = {
+            "class": cls_name,
             "hud_label": HUD_SHORT_LABELS[cls_name],
             "frames_evaluated": total_replies,
             "network_class_accuracy_pct": round(100.0 * correct_cls / max(total_replies, 1), 2),
@@ -185,10 +195,10 @@ def run_flight_benchmark(device_name: str) -> dict:
     return flight_results
 
 
-def run_snr_stress_benchmark(device_name: str, trials_per_class: int = 40) -> dict:
+def run_snr_stress_benchmark(device_name: str, trials_per_class: int = 40, checkpoint=DEFAULT_CHECKPOINT) -> dict:
     """Evaluate 7-node network classification, clutter rejection & single-node DOA across SNR -15..+20 dB."""
     device = torch.device(device_name if device_name != "auto" else ("cuda" if torch.cuda.is_available() else "cpu"))
-    model = load_pretrained_conformer(DEFAULT_CHECKPOINT, device=device)
+    model = load_pretrained_conformer(checkpoint, device=device)
     mics_gpu = torch.from_numpy(CUBE_MICS_M).to(device)
     nodes_cm, _ = _load_plan()
     origins_m = {k: np.array([v[0] * 0.01, -v[1] * 0.01, v[2] * 0.01]) for k, v in nodes_cm.items()}
@@ -262,7 +272,7 @@ def run_snr_stress_benchmark(device_name: str, trials_per_class: int = 40) -> di
     return snr_report
 
 
-def measure_inference_latency(runs: int = 15) -> dict:
+def measure_inference_latency(runs: int = 15, checkpoint=DEFAULT_CHECKPOINT) -> dict:
     """Measure end-to-end 10-array (7 network + 3 baseline) batched forward latency on CPU and CUDA."""
     latencies: dict[str, dict] = {}
     targets = ["cpu"] + (["cuda"] if torch.cuda.is_available() else [])
@@ -271,7 +281,7 @@ def measure_inference_latency(runs: int = 15) -> dict:
 
     for dev_str in targets:
         dev = torch.device(dev_str)
-        model = load_pretrained_conformer(DEFAULT_CHECKPOINT, device=dev)
+        model = load_pretrained_conformer(checkpoint, device=dev)
         # 3 warmup runs
         for _ in range(3):
             res = infer_multi_accdoa(model, dummy, device=dev)
@@ -301,14 +311,31 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--device", default="auto", choices=("auto", "cpu", "cuda"))
     parser.add_argument("--out-json", type=Path, default=REPO_ROOT / "seld/weights/benchmark_results.json")
+    parser.add_argument("--compare-audio", action="store_true", help="Compare paired flights using held-out WAVs")
+    parser.add_argument("--wav-dir", type=Path, default=DEFAULT_WAV_DIR)
+    parser.add_argument("--checkpoint", type=Path, default=DEFAULT_CHECKPOINT)
     args = parser.parse_args()
+    if args.compare_audio:
+        pool = load_wav_pool(args.wav_dir)
+        cases = [(name, stem) for name, clips in pool.items() for stem in clips if stem in WAV_HOLDOUT]
+        if {stem for _, stem in cases} != WAV_HOLDOUT:
+            parser.error("--compare-audio requires all three held-out recordings")
+        payload = {
+            "SYNTHETIC": run_flight_benchmark(args.device, args.checkpoint),
+            "REAL-WAV": run_flight_benchmark(args.device, args.checkpoint, audio_source="wav",
+                                            wav_dir=args.wav_dir, cases=cases),
+        }
+        args.out_json.parent.mkdir(parents=True, exist_ok=True)
+        args.out_json.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+        print("Saved audio comparison:", args.out_json)
+        return
 
     print("1/3 Measuring 10-array batched Conformer+Multi-ACCDOA inference latency...")
-    latency = measure_inference_latency(runs=15)
+    latency = measure_inference_latency(runs=15, checkpoint=args.checkpoint)
     print("    Latency:", latency)
 
     print("2/3 Running 1.4 km 3D mountain approach benchmark across all 4 acoustic signatures...")
-    flight = run_flight_benchmark(args.device)
+    flight = run_flight_benchmark(args.device, args.checkpoint)
     for k, v in flight.items():
         print(
             f"    {k:17s} | acc={v['network_class_accuracy_pct']:6.2f}% | conf={v['mean_confidence_pct']:5.1f}% | "
@@ -317,7 +344,7 @@ def main() -> None:
         )
 
     print("3/3 Running stratified 7-node multi-SNR stress test (-15 dB .. +20 dB)...")
-    snr = run_snr_stress_benchmark(args.device, trials_per_class=35)
+    snr = run_snr_stress_benchmark(args.device, trials_per_class=35, checkpoint=args.checkpoint)
     for k, v in snr.items():
         print(f"    SNR {k:6s} | 7N_acc={v['network_7node_acc_pct']:6.2f}% | clutter_rej={v['clutter_rejection_pct']:6.2f}% | DOA_med={v['node_doa_median_deg']:5.2f} deg")
 

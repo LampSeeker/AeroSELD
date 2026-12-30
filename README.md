@@ -81,7 +81,11 @@ flowchart TD
 
 ## 실측 벤치마크
 
-모든 AI 식별·SNR·위치 오차 수치는 `py -3.13 _orca_workspace/04_sim_bridge/benchmark_aeroseld.py`로 즉시 재현할 수 있으며 상세 조건과 물리적 분석은 **[AI SELD 상세 벤치마크](docs/ai-seld-benchmark.md)** 에 문서화되어 있습니다.
+기존 합성 조건의 AI 식별·SNR·위치 오차 측정은 `py -3.13 _orca_workspace/04_sim_bridge/benchmark_aeroseld.py`로 다시 실행할 수 있으며 상세 조건과 물리적 분석은 **[AI SELD 상세 벤치마크](docs/ai-seld-benchmark.md)** 에 문서화되어 있습니다.
+
+### 합성 입력과 홀드아웃 WAV 비교
+
+도메인 적응 후 동일 7노드 비행 경로에서 두 입력의 클래스 정확도는 모두 100%였습니다. 쿼드콥터의 유효 3D 위치 추정은 합성 59/81회(중앙 오차 54.93 m), WAV 81/81회(65.32 m)였습니다. 홀드아웃 새소리와 돌풍의 클러터 차단율은 각각 100%였습니다. 모노 녹음은 시뮬레이션에서 8채널로 공간화했습니다. [비교표와 재현 명령](docs/ai-seld-benchmark.md#입력-도메인-비교)
 
 ### 1. 1.4 km 산악 접근 비행 기종별 AI 식별 · 오경보 차단 · 3D 위치 추정
 
@@ -132,13 +136,17 @@ RTX 3060 Ti, `1920 × 1080`, Epic 품질, UE Development Standalone 측정 결�
 ```powershell
 # 터미널 1 · 8채널 음향 합성 + Conformer Multi-ACCDOA 추론 + 7노드 중앙 융합 서버
 py -3.13 -m pip install -r requirements.txt
-py -3.13 .\_orca_workspace\04_sim_bridge\ue5_acoustic_bridge.py --fob
+py -3.13 .\_orca_workspace\04_sim_bridge\ue5_acoustic_bridge.py --fob --audio-source hybrid
 ```
 
 ```powershell
 # 터미널 2 · AeroAcoustics C++ 플러그인 빌드 및 3 km 산악 맵 Standalone 실행
 & .\_orca_workspace\04_sim_bridge\Start-FobBenchmark.ps1
 ```
+
+로컬 16 kHz 모노 PCM16 루프를 `_orca_workspace/04_sim_bridge/assets/wav/quadcopter/`와 `clutter/`에 둡니다. `4` 키의 프리셋 파일명은 `drone_small_249g.wav`와 `drone_large_matrice300.wav`입니다. `hybrid`는 클래스·프리셋에 대응하는 WAV가 있으면 사용하고, 없으면 수식 합성으로 전환합니다. `synthetic`은 합성으로 시작하고 `wav`는 지정된 클래스·프리셋의 WAV를 요구합니다. WAV와 외부 음원 팩은 로컬에서 관리합니다.
+
+브릿지는 5 Hz로 연속 청크를 만들고, 이동에 따른 전파 지연의 기울기로 도플러를 적용합니다. 각 마이크에서 ±0.10 m 정육면체 배열의 서브샘플 시간차, 1차 지면 반사, 거리 감쇠, 배경 잡음을 계산합니다.
 
 ### 런타임 조작 키
 
@@ -150,7 +158,10 @@ py -3.13 .\_orca_workspace\04_sim_bridge\ue5_acoustic_bridge.py --fob
 | `F4` | **`Ambient_Clutter`** (`[CLUTTER] REJECTED`, 산악 돌풍 + 새소리 오경보 차단 테스트)로 즉시 전환 |
 | `1` / `2` | 기지 상공 저속 순환(`1`) / 북동쪽 1.4 km 고속 산악 접근 비행(`2`) 전환 |
 | `3` | 기지 남쪽 상공 고정 조감도 ↔ 지상 1인칭 시점 전환 |
-| `R` / `V` | 우측 하단 7노드 반구 레이더 확대(`R`) / 3노드 기준선 디버그 시선 표시(`V`) |
+| `4` | 소형 ↔ 대형 쿼드콥터 메시와 대응 WAV 프리셋 전환 |
+| `F5` | 합성 ↔ WAV 우선 전환. HUD에 브릿지가 확인한 `SRC: SYNTH` 또는 `SRC: REAL-WAV` 표시 |
+| `Tab` / `R` | 우측 하단 7노드 반구 레이더 확대 ↔ 축소 |
+| `V` | 3노드 기준선 디버그 시선 표시 |
 | `WASD` / 마우스 / `Space` | 지상 1인칭 이동 / 시점 회전 / 점프 |
 
 `Start-FobBenchmark.ps1 -CaptureDemoWebp`를 실행하면 브릿지와 연동된 조감도 비행을 외부 캡처해 `docs/media/live-demo.webp`(2.5배속)를 재생성합니다([상세 실행 가이드](_orca_workspace/04_sim_bridge/FOB_BENCHMARK.md)).

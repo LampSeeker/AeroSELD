@@ -1,6 +1,7 @@
 #include "AcousticBenchmark.h"
 
 #include "Algo/BinarySearch.h"
+#include "Audio.h"
 #include "Camera/CameraActor.h"
 #include "Camera/CameraComponent.h"
 #include "Components/AudioComponent.h"
@@ -46,6 +47,10 @@ const TCHAR* SourceClassIds[] = {
     TEXT("Helicopter_Heavy"),
     TEXT("Ambient_Clutter")
 };
+const TCHAR* WavFolders[] = {TEXT("quadcopter"), TEXT("fixed_wing"), TEXT("helicopter"), TEXT("clutter")};
+const TCHAR* QuadPresets[] = {TEXT("drone_small_249g"), TEXT("drone_large_matrice300")};
+const TCHAR* LargeQuadMesh = TEXT("/Game/FOB/Codex/SM_FOB_TargetDrone.SM_FOB_TargetDrone");
+const TCHAR* SmallQuadMesh = TEXT("/Game/FOB/Kit/SM_FOB_SmallDrone/SM_FOB_SmallDrone/StaticMeshes/SM_FOB_SmallDrone.SM_FOB_SmallDrone");
 const TCHAR* SourceKeyHints[] = {
     TEXT("[F1] QUAD"),
     TEXT("[F2] FIXED"),
@@ -336,7 +341,7 @@ void ABenchmarkHUD::ApplyNetworkFrame(const FJsonObject& Frame, const FVector& S
 
 void ABenchmarkHUD::StartFlight()
 {
-    auto* Mesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Game/FOB/Codex/SM_FOB_TargetDrone.SM_FOB_TargetDrone"));
+    auto* Mesh = LoadObject<UStaticMesh>(nullptr, LargeQuadMesh);
     if (!Mesh) return;
     auto* Target = GetWorld()->SpawnActor<AStaticMeshActor>(FlightPosition(0), FRotator::ZeroRotator);
     auto* Component = Target->GetStaticMeshComponent();
@@ -351,6 +356,7 @@ void ABenchmarkHUD::StartFlight()
         PlayerOwner->SetControlRotation(Look);
     }
     StartAudio();
+    ApplyTargetMesh();
 }
 
 void ABenchmarkHUD::RebuildProceduralAudio(int32 ClassIndex)
@@ -432,14 +438,65 @@ void ABenchmarkHUD::SelectSourceSignature(int32 ClassIndex)
     ClassIndex = FMath::Clamp(ClassIndex, 0, 3);
     if (SourceClassIndex == ClassIndex && RotorLoop.Num() > 0) return;
     SourceClassIndex = ClassIndex;
-    RebuildProceduralAudio(SourceClassIndex);
+    InvalidateAudioSource();
+    RefreshAudio(FString());
+    UE_LOG(LogTemp, Display, TEXT("AeroSELD signature switched to %s (%s)"),
+        SourceClassIds[SourceClassIndex], SourceKeyHints[SourceClassIndex]);
+}
+
+void ABenchmarkHUD::ApplyTargetMesh()
+{
+    if (!Drone) return;
+    auto* Mesh = LoadObject<UStaticMesh>(nullptr, TargetPreset == 0 ? SmallQuadMesh : LargeQuadMesh);
+    const bool bFallback = Mesh == nullptr && TargetPreset == 0;
+    if (bFallback) Mesh = LoadObject<UStaticMesh>(nullptr, LargeQuadMesh);
+    if (Mesh)
+    {
+        auto* Component = CastChecked<AStaticMeshActor>(Drone)->GetStaticMeshComponent();
+        Component->SetStaticMesh(Mesh);
+        Component->SetRelativeScale3D(FVector(bFallback ? .45 : 1.0));
+    }
+}
+
+void ABenchmarkHUD::InvalidateAudioSource()
+{
+    ++AudioRevision;
+    InputSource.Reset();
+    bHasAiPrediction = bLocated = bNetworkLocated = bIsClutter = false;
+    for (bool& Value : Valid) Value = false;
+    for (bool& Value : NetworkValid) Value = false;
+}
+
+void ABenchmarkHUD::RefreshAudio(const FString& Clip)
+{
+    FString WavRoot = FPaths::ConvertRelativePathToFull(
+        FPaths::ProjectDir() / TEXT("../_orca_workspace/04_sim_bridge/assets/wav"));
+    FParse::Value(FCommandLine::Get(), TEXT("AeroWavDir="), WavRoot);
+    TArray<uint8> Bytes;
+    FWaveModInfo Info;
+    if (!Clip.IsEmpty() && FPaths::ValidatePath(Clip) && FPaths::GetCleanFilename(Clip) == Clip
+        && Clip != TEXT(".") && Clip != TEXT("..")
+        && FFileHelper::LoadFileToArray(Bytes, *(WavRoot / WavFolders[SourceClassIndex] / (Clip + TEXT(".wav"))))
+        && Info.ReadWaveInfo(Bytes.GetData(), Bytes.Num()) && *Info.pSamplesPerSec == Rate
+        && *Info.pChannels == 1 && *Info.pBitsPerSample == 16 && *Info.pFormatTag == FWaveModInfo::WAVE_INFO_FORMAT_PCM
+        && Info.SampleDataSize >= 4 && Info.SampleDataSize % 2 == 0)
+    {
+        RotorLoop.SetNumUninitialized(Info.SampleDataSize / sizeof(int16));
+        FMemory::Memcpy(RotorLoop.GetData(), Info.SampleDataStart, Info.SampleDataSize);
+        for (int16& Sample : RotorLoop)
+            Sample = int16(FMath::Clamp(Sample * 3.3, -32768.0, 32767.0));
+    }
+    else
+    {
+        if (!Clip.IsEmpty()) UE_LOG(LogTemp, Warning, TEXT("AeroSELD local WAV playback unavailable for %s"), *Clip);
+        RebuildProceduralAudio(SourceClassIndex);
+    }
+    PlayingClip = Clip;
     if (Rotor)
     {
         Rotor->ResetAudio();
         Rotor->QueueAudio(reinterpret_cast<const uint8*>(RotorLoop.GetData()), RotorLoop.Num() * sizeof(int16));
     }
-    UE_LOG(LogTemp, Display, TEXT("AeroSELD signature switched to %s (%s)"),
-        SourceClassIds[SourceClassIndex], SourceKeyHints[SourceClassIndex]);
 }
 
 FString ABenchmarkHUD::GetShortClassLabel() const
@@ -551,7 +608,21 @@ void ABenchmarkHUD::Tick(float Delta)
     if (PlayerOwner->WasInputKeyJustPressed(EKeys::F2)) SelectSourceSignature(1);
     if (PlayerOwner->WasInputKeyJustPressed(EKeys::F3)) SelectSourceSignature(2);
     if (PlayerOwner->WasInputKeyJustPressed(EKeys::F4)) SelectSourceSignature(3);
-    if (PlayerOwner->WasInputKeyJustPressed(EKeys::R))
+    if (Drone && PlayerOwner->WasInputKeyJustPressed(EKeys::Four))
+    {
+        TargetPreset = (TargetPreset + 1) % UE_ARRAY_COUNT(QuadPresets);
+        ApplyTargetMesh();
+        if (SourceClassIndex != 0) SelectSourceSignature(0);
+        else InvalidateAudioSource();
+    }
+    if (PlayerOwner->WasInputKeyJustPressed(EKeys::F5))
+    {
+        const bool bWantsSynth = InputSource == TEXT("REAL-WAV")
+            || (InputSource.IsEmpty() && AudioOverride == TEXT("hybrid"));
+        AudioOverride = bWantsSynth ? TEXT("synthetic") : TEXT("hybrid");
+        InvalidateAudioSource();
+    }
+    if (PlayerOwner->WasInputKeyJustPressed(EKeys::Tab) || PlayerOwner->WasInputKeyJustPressed(EKeys::R))
     {
         bScopeExpanded = !bScopeExpanded;
         UE_LOG(LogTemp, Display, TEXT("AeroSELD hemisphere %s"), bScopeExpanded ? TEXT("expanded") : TEXT("compact"));
@@ -718,6 +789,9 @@ void ABenchmarkHUD::SendScene(int32 Seq)
     Frame->SetNumberField(TEXT("seq"), Seq);
     Frame->SetNumberField(TEXT("flight_epoch"), FlightEpoch);
     Frame->SetStringField(TEXT("source_class"), SourceClassIds[SourceClassIndex]);
+    Frame->SetStringField(TEXT("audio_preset"), SourceClassIndex == 0 ? QuadPresets[TargetPreset] : TEXT(""));
+    Frame->SetStringField(TEXT("audio_source"), AudioOverride);
+    Frame->SetNumberField(TEXT("audio_revision"), AudioRevision);
     Frame->SetArrayField(TEXT("source_cm"), JsonVector(Source));
     Frame->SetObjectField(TEXT("sensors_cm"), Sensors);
     if (bNetworkReady)
@@ -764,6 +838,20 @@ bool ABenchmarkHUD::ApplyFrame(const FJsonObject& Frame)
         || Seq != FMath::FloorToDouble(Seq)
         || !Frame.TryGetStringField(TEXT("mode"), NewMode) || NewMode.Len() > 24
         || !Frame.TryGetObjectField(TEXT("bearings"), Bearings)) return false;
+
+    double Revision;
+    FString NewSource, Clip;
+    if (Frame.TryGetNumberField(TEXT("audio_revision"), Revision))
+    {
+        if (Revision != AudioRevision
+            || !Frame.TryGetStringField(TEXT("audio_source"), NewSource)
+            || !Frame.TryGetStringField(TEXT("audio_clip"), Clip)) return false;
+        if (NewSource == TEXT("SYNTH") || NewSource == TEXT("REAL-WAV") || NewSource == TEXT("RECORDED"))
+        {
+            InputSource = NewSource;
+            if (Clip != PlayingClip && Drone) RefreshAudio(Clip);
+        }
+    }
 
     if (Received < 0) UE_LOG(LogTemp, Display, TEXT("AeroSELD received first v2 frame seq=%d"), int32(Seq));
     Received = int32(Seq);
@@ -887,6 +975,9 @@ void ABenchmarkHUD::DrawHUD()
     else DrawCompass(Scale, bFresh);
     DrawSource(Scale);
     DrawHemisphere(Scale, bFresh);
+    DrawRect(FLinearColor(.018f, .032f, .047f, .89f), 12*Scale, 12*Scale, 183*Scale, 26*Scale);
+    DrawText(FString::Printf(TEXT("SRC: %s"), InputSource.IsEmpty() ? TEXT("SYNC") : *InputSource),
+        FLinearColor(.89f, .94f, 1), 20*Scale, 16*Scale, GEngine->GetSmallFont(), Scale);
 }
 
 void ABenchmarkHUD::DrawCompass(float S, bool bFresh)

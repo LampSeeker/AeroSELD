@@ -19,7 +19,10 @@ ROOT = Path(__file__).resolve().parents[2] / "seld"
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from acoustic_signatures import CLASS_NAMES, ContinuousSignatureGenerator
+from acoustic_signatures import (
+    AUDIO_SOURCES, CLASS_NAMES, DEFAULT_WAV_DIR, ContinuousSignatureGenerator,
+    load_wav_pool, select_wav, wav_samples,
+)
 from aeroseld_conformer import (
     CUBE_MICS_M,
     DEFAULT_CHECKPOINT,
@@ -80,23 +83,26 @@ class Benchmark:
         self.sig_gen = ContinuousSignatureGenerator(seed=42)
         self.source_class = args.default_class
         self.sig_gen.reset(self.source_class)
-        self.history = self.sig_gen.next_chunk(HISTORY, self.source_class).astype(np.float64)
+        self.audio_source = getattr(args, "audio_source", "hybrid")
+        self.wav_pool = (load_wav_pool(getattr(args, "wav_dir", DEFAULT_WAV_DIR))
+                         if self.recording is None else {})
+        self.signature = None
+        self.wav = None
+        self.wav_name = ""
+        self.wav_cursor = 0
+        self.history = self.emit(HISTORY)
         self.window = np.zeros((3, 8, WINDOW_SAMPLES), dtype=np.float32)
         self.previous = None
-        self.prev_source_m = None
         self.flight_epoch = 0
         self.samples = 0
         self.replay_start = 0
 
-    def _switch_signature(self, new_class: str) -> None:
-        """Switch active acoustic signature immediately without resetting flight trajectory."""
-        logging.info("Switching active acoustic signature: %s -> %s", self.source_class, new_class)
-        self.source_class = new_class
-        self.sig_gen.reset(new_class)
-        # Pre-populate retarded-time propagation buffer so distant nodes receive the new signature immediately
-        self.history = self.sig_gen.next_chunk(HISTORY, new_class).astype(np.float64)
-        self.window.fill(0.0)
-        self.samples = 0
+    def emit(self, count: int) -> np.ndarray:
+        if self.wav is None:
+            return self.sig_gen.next_chunk(count, self.source_class).astype(np.float64)
+        wave = wav_samples(self.wav, self.wav_cursor, count)
+        self.wav_cursor = (self.wav_cursor + count) % len(self.wav)
+        return wave.astype(np.float64) * 3.3
 
     def synthesize(self, source: np.ndarray, origins: np.ndarray, ground_z: float) -> tuple[np.ndarray, np.ndarray]:
         microphones = origins[:, None, :] + self.virtual_mics
@@ -108,19 +114,14 @@ class Benchmark:
         start = paths if self.previous is None else self.previous
         self.previous = paths
 
-        radial_speed = 0.0
-        if self.prev_source_m is not None:
-            vel = (source - self.prev_source_m) / (CHUNK / SR)
-            to_center = -source / max(float(np.linalg.norm(source)), 1.0)
-            radial_speed = float(np.dot(vel, to_center))
-        self.prev_source_m = source.copy()
-
         offsets = np.arange(CHUNK)
-        wave = self.sig_gen.next_chunk(CHUNK, self.source_class, radial_speed_mps=radial_speed).astype(np.float64)
+        wave = self.emit(CHUNK)
         buffer = np.concatenate((self.history, wave))
         self.history = buffer[-HISTORY:]
 
         distance = start[..., None] + (paths - start)[..., None] * ((offsets + 1) / CHUNK)
+        # The slope of the moving delay is the Doppler resampling rate.
+        # Each mic uses its own fractional delay for TDOA, on both paths.
         signal = np.interp(HISTORY + offsets - distance * SR / C, HISTORY_AXIS, buffer)
         signal /= np.maximum(1.0, distance)
 
@@ -149,8 +150,6 @@ class Benchmark:
         req_class = scene.get("source_class", self.source_class)
         if not isinstance(req_class, str) or req_class not in CLASS_NAMES:
             req_class = "Quadcopter_Small"
-        if self.recording is None and req_class != self.source_class:
-            self._switch_signature(req_class)
 
         source = coordinates(scene["source_cm"], (3,)) * FLIP
         origins = coordinates([scene["sensors_cm"][key] for key in NAMES], (3, 3)) * FLIP
@@ -170,14 +169,29 @@ class Benchmark:
         if type(epoch) is not int or not 0 <= epoch < 2**31:
             raise ValueError("flight_epoch must be a nonnegative int32")
         reset |= self.recording is None and epoch != self.flight_epoch
+        preset = scene.get("audio_preset", "")
+        override = scene.get("audio_source", "")
+        revision = scene.get("audio_revision", 0)
+        if (not isinstance(preset, str) or len(preset) > 128
+                or override not in ("", "synthetic", "hybrid")
+                or type(revision) is not int or not 0 <= revision < 2**31):
+            raise ValueError("invalid audio preset, source, or revision")
+        if self.recording is None:
+            selection = (req_class, preset, override, revision)
+            if selection != self.signature:
+                self.wav = select_wav(self.wav_pool, req_class, preset, override or self.audio_source)
+                self.wav_name = (preset or next(iter(self.wav_pool[req_class]))) if self.wav is not None else ""
+                self.source_class = req_class
+                self.signature = selection
+                reset = True
         self.flight_epoch = epoch
         if reset:
             self.sig_gen.reset(self.source_class)
-            self.history = self.sig_gen.next_chunk(HISTORY, self.source_class).astype(np.float64)
+            self.wav_cursor = 0
+            self.history = self.emit(HISTORY)
             self.window.fill(0.0)
             self.samples = 0
             self.previous = None
-            self.prev_source_m = None
 
         seq = scene["seq"]
         if new_session:
@@ -251,6 +265,10 @@ class Benchmark:
             "session": scene["session"],
             "seq": seq,
             "mode": mode,
+            "audio_revision": revision,
+            "audio_clip": self.wav_name,
+            "audio_source": ("RECORDED" if self.recording is not None
+                             else "REAL-WAV" if self.wav is not None else "SYNTH"),
             "predicted_class": predicted_class,
             "class_confidence": class_confidence,
             "is_clutter": is_clutter,
@@ -297,6 +315,8 @@ def main() -> None:
     parser.add_argument("--checkpoint", type=Path, default=DEFAULT_CHECKPOINT)
     parser.add_argument("--device", choices=("auto", "cpu", "cuda"), default="auto")
     parser.add_argument("--default-class", choices=CLASS_NAMES, default="Quadcopter_Small")
+    parser.add_argument("--audio-source", choices=AUDIO_SOURCES, default="hybrid")
+    parser.add_argument("--wav-dir", type=Path, default=DEFAULT_WAV_DIR)
     parser.add_argument("--recording", type=Path)
     parser.add_argument("--sensor", choices=NAMES, help="Tower for a single-array eight-channel recording")
     args = parser.parse_args()

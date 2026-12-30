@@ -1,6 +1,7 @@
 param(
     [string]$Project = (Join-Path $PSScriptRoot '../../DroneSim/DroneSim.uproject'),
     [string]$Engine = 'C:/Program Files/Epic Games/UE_5.8',
+    [string]$WavDir = (Join-Path $PSScriptRoot "assets/wav"),
     [switch]$Capture,
     [switch]$CaptureHemisphere,
     [switch]$CaptureDemoWebp
@@ -26,7 +27,8 @@ $Launch = @(
     ('"{0}"' -f $Project),
     '/Game/FOB/Maps/L_MountainFOB?game=/Script/AeroAcoustics.BenchmarkMode',
     '-game', '-windowed', '-ResX=1600', '-ResY=900', '-nosplash',
-    ('-AeroNetworkPlan="{0}"' -f $NetworkPlan)
+    ('-AeroNetworkPlan="{0}"' -f $NetworkPlan),
+    ('-AeroWavDir="{0}"' -f [System.IO.Path]::GetFullPath($WavDir))
 )
 if ($CaptureDemoWebp) {
     $Ffmpeg = & py -3.13 -c 'import imageio_ffmpeg; print(imageio_ffmpeg.get_ffmpeg_exe())'

@@ -1,0 +1,307 @@
+{
+  "SYNTHETIC": {
+    "Quadcopter_Small": {
+      "class": "Quadcopter_Small",
+      "hud_label": "QUAD-UAV",
+      "frames_evaluated": 81,
+      "network_class_accuracy_pct": 100.0,
+      "mean_confidence_pct": 99.98,
+      "clutter_rejected_pct": 0.0,
+      "false_3d_fixes": 0,
+      "total_fix7_count": 59,
+      "overall_fix7_median_m": 54.93,
+      "total_fix3_count": 10,
+      "overall_fix3_median_m": 28.43,
+      "bands": {
+        "1400-800m": {
+          "frames": 36,
+          "fix7_count": 22,
+          "fix7_median_m": 108.92,
+          "fix3_count": 1,
+          "fix3_median_m": 195.09
+        },
+        "800-300m": {
+          "frames": 28,
+          "fix7_count": 21,
+          "fix7_median_m": 20.18,
+          "fix3_count": 0,
+          "fix3_median_m": null
+        },
+        "300-100m": {
+          "frames": 11,
+          "fix7_count": 10,
+          "fix7_median_m": 90.45,
+          "fix3_count": 3,
+          "fix3_median_m": 42.88
+        },
+        "100-0m": {
+          "frames": 6,
+          "fix7_count": 6,
+          "fix7_median_m": 53.71,
+          "fix3_count": 6,
+          "fix3_median_m": 18.98
+        }
+      }
+    },
+    "FixedWing_UAV": {
+      "class": "FixedWing_UAV",
+      "hud_label": "FIXED-UAV",
+      "frames_evaluated": 81,
+      "network_class_accuracy_pct": 100.0,
+      "mean_confidence_pct": 99.88,
+      "clutter_rejected_pct": 0.0,
+      "false_3d_fixes": 0,
+      "total_fix7_count": 81,
+      "overall_fix7_median_m": 57.99,
+      "total_fix3_count": 25,
+      "overall_fix3_median_m": 25.83,
+      "bands": {
+        "1400-800m": {
+          "frames": 36,
+          "fix7_count": 36,
+          "fix7_median_m": 76.56,
+          "fix3_count": 9,
+          "fix3_median_m": 190.66
+        },
+        "800-300m": {
+          "frames": 28,
+          "fix7_count": 28,
+          "fix7_median_m": 56.27,
+          "fix3_count": 2,
+          "fix3_median_m": 97.29
+        },
+        "300-100m": {
+          "frames": 11,
+          "fix7_count": 11,
+          "fix7_median_m": 25.6,
+          "fix3_count": 8,
+          "fix3_median_m": 17.19
+        },
+        "100-0m": {
+          "frames": 6,
+          "fix7_count": 6,
+          "fix7_median_m": 41.08,
+          "fix3_count": 6,
+          "fix3_median_m": 16.9
+        }
+      }
+    },
+    "Helicopter_Heavy": {
+      "class": "Helicopter_Heavy",
+      "hud_label": "HEAVY-HELI",
+      "frames_evaluated": 81,
+      "network_class_accuracy_pct": 100.0,
+      "mean_confidence_pct": 99.72,
+      "clutter_rejected_pct": 0.0,
+      "false_3d_fixes": 0,
+      "total_fix7_count": 79,
+      "overall_fix7_median_m": 89.81,
+      "total_fix3_count": 6,
+      "overall_fix3_median_m": 14.32,
+      "bands": {
+        "1400-800m": {
+          "frames": 36,
+          "fix7_count": 36,
+          "fix7_median_m": 97.04,
+          "fix3_count": 2,
+          "fix3_median_m": 375.47
+        },
+        "800-300m": {
+          "frames": 28,
+          "fix7_count": 28,
+          "fix7_median_m": 78.98,
+          "fix3_count": 0,
+          "fix3_median_m": null
+        },
+        "300-100m": {
+          "frames": 11,
+          "fix7_count": 11,
+          "fix7_median_m": 56.87,
+          "fix3_count": 0,
+          "fix3_median_m": null
+        },
+        "100-0m": {
+          "frames": 6,
+          "fix7_count": 4,
+          "fix7_median_m": 56.49,
+          "fix3_count": 4,
+          "fix3_median_m": 14.13
+        }
+      }
+    },
+    "Ambient_Clutter": {
+      "class": "Ambient_Clutter",
+      "hud_label": "CLUTTER",
+      "frames_evaluated": 81,
+      "network_class_accuracy_pct": 100.0,
+      "mean_confidence_pct": 98.79,
+      "clutter_rejected_pct": 100.0,
+      "false_3d_fixes": 0,
+      "total_fix7_count": 0,
+      "overall_fix7_median_m": null,
+      "total_fix3_count": 0,
+      "overall_fix3_median_m": null,
+      "bands": {
+        "1400-800m": {
+          "frames": 0,
+          "fix7_count": 0,
+          "fix7_median_m": null,
+          "fix3_count": 0,
+          "fix3_median_m": null
+        },
+        "800-300m": {
+          "frames": 0,
+          "fix7_count": 0,
+          "fix7_median_m": null,
+          "fix3_count": 0,
+          "fix3_median_m": null
+        },
+        "300-100m": {
+          "frames": 0,
+          "fix7_count": 0,
+          "fix7_median_m": null,
+          "fix3_count": 0,
+          "fix3_median_m": null
+        },
+        "100-0m": {
+          "frames": 0,
+          "fix7_count": 0,
+          "fix7_median_m": null,
+          "fix3_count": 0,
+          "fix3_median_m": null
+        }
+      }
+    }
+  },
+  "REAL-WAV": {
+    "drone_hexa_h520e_payload": {
+      "class": "Quadcopter_Small",
+      "hud_label": "QUAD-UAV",
+      "frames_evaluated": 81,
+      "network_class_accuracy_pct": 100.0,
+      "mean_confidence_pct": 99.97,
+      "clutter_rejected_pct": 0.0,
+      "false_3d_fixes": 0,
+      "total_fix7_count": 81,
+      "overall_fix7_median_m": 65.32,
+      "total_fix3_count": 10,
+      "overall_fix3_median_m": 16.93,
+      "bands": {
+        "1400-800m": {
+          "frames": 36,
+          "fix7_count": 36,
+          "fix7_median_m": 77.09,
+          "fix3_count": 0,
+          "fix3_median_m": null
+        },
+        "800-300m": {
+          "frames": 28,
+          "fix7_count": 28,
+          "fix7_median_m": 59.97,
+          "fix3_count": 0,
+          "fix3_median_m": null
+        },
+        "300-100m": {
+          "frames": 11,
+          "fix7_count": 11,
+          "fix7_median_m": 52.83,
+          "fix3_count": 4,
+          "fix3_median_m": 23.44
+        },
+        "100-0m": {
+          "frames": 6,
+          "fix7_count": 6,
+          "fix7_median_m": 79.05,
+          "fix3_count": 6,
+          "fix3_median_m": 16.47
+        }
+      }
+    },
+    "birds_dawn_03": {
+      "class": "Ambient_Clutter",
+      "hud_label": "CLUTTER",
+      "frames_evaluated": 81,
+      "network_class_accuracy_pct": 100.0,
+      "mean_confidence_pct": 74.64,
+      "clutter_rejected_pct": 100.0,
+      "false_3d_fixes": 0,
+      "total_fix7_count": 0,
+      "overall_fix7_median_m": null,
+      "total_fix3_count": 0,
+      "overall_fix3_median_m": null,
+      "bands": {
+        "1400-800m": {
+          "frames": 0,
+          "fix7_count": 0,
+          "fix7_median_m": null,
+          "fix3_count": 0,
+          "fix3_median_m": null
+        },
+        "800-300m": {
+          "frames": 0,
+          "fix7_count": 0,
+          "fix7_median_m": null,
+          "fix3_count": 0,
+          "fix3_median_m": null
+        },
+        "300-100m": {
+          "frames": 0,
+          "fix7_count": 0,
+          "fix7_median_m": null,
+          "fix3_count": 0,
+          "fix3_median_m": null
+        },
+        "100-0m": {
+          "frames": 0,
+          "fix7_count": 0,
+          "fix7_median_m": null,
+          "fix3_count": 0,
+          "fix3_median_m": null
+        }
+      }
+    },
+    "wind_gust_03": {
+      "class": "Ambient_Clutter",
+      "hud_label": "CLUTTER",
+      "frames_evaluated": 81,
+      "network_class_accuracy_pct": 100.0,
+      "mean_confidence_pct": 95.56,
+      "clutter_rejected_pct": 100.0,
+      "false_3d_fixes": 0,
+      "total_fix7_count": 0,
+      "overall_fix7_median_m": null,
+      "total_fix3_count": 0,
+      "overall_fix3_median_m": null,
+      "bands": {
+        "1400-800m": {
+          "frames": 0,
+          "fix7_count": 0,
+          "fix7_median_m": null,
+          "fix3_count": 0,
+          "fix3_median_m": null
+        },
+        "800-300m": {
+          "frames": 0,
+          "fix7_count": 0,
+          "fix7_median_m": null,
+          "fix3_count": 0,
+          "fix3_median_m": null
+        },
+        "300-100m": {
+          "frames": 0,
+          "fix7_count": 0,
+          "fix7_median_m": null,
+          "fix3_count": 0,
+          "fix3_median_m": null
+        },
+        "100-0m": {
+          "frames": 0,
+          "fix7_count": 0,
+          "fix7_median_m": null,
+          "fix3_count": 0,
+          "fix3_median_m": null
+        }
+      }
+    }
+  }
+}
