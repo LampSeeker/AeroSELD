@@ -19,6 +19,7 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "seld"))
 from acoustic_signatures import AUDIO_SOURCES, CLASS_NAMES, DEFAULT_WAV_DIR, load_wav_pool, select_wav, wav_samples, CLUTTER_CLASS_INDEX
 from doa import C, FRAME, MICS, SR, locate
+from fob_doa import extract_oscilloscope_trace, extract_spectrum_24
 from fob_fusion import fuse_ai_seld_network
 
 
@@ -172,6 +173,10 @@ def doa_packet(chunk: AudioChunk, estimate: Estimator = estimate_doa) -> dict:
             angles.append([0.0 if az == 360.0 else az, el])
         bearings[target] = angles
     is_clutter = scene.source_class == CLASS_NAMES[CLUTTER_CLASS_INDEX]
+    mix_audio = chunk.audio
+    rep_sensor = int(np.argmax(np.mean(mix_audio**2, axis=(1, 2)))) if mix_audio.size else 0
+    c_idx = CLASS_NAMES.index(scene.source_class)
+    norms = [0.94 if i == c_idx else 0.03 for i in range(len(CLASS_NAMES))]
     return {
         "v": VERSION,
         "type": "doa",
@@ -180,6 +185,13 @@ def doa_packet(chunk: AudioChunk, estimate: Estimator = estimate_doa) -> dict:
         "predicted_class": scene.source_class,
         "class_confidence": 0.94,
         "is_clutter": is_clutter,
+        "waveform_64": extract_oscilloscope_trace(mix_audio[rep_sensor, 0]) if mix_audio.size else [0] * 64,
+        "spectrum_24": extract_spectrum_24(mix_audio[rep_sensor]) if mix_audio.size else [0] * 24,
+        "class_norms": norms,
+        "node_votes": [
+            {"id": sid, "cls": scene.source_class, "conf": 0.94, "state": "CLUTTER" if is_clutter else "INLIER"}
+            for sid in SENSOR_IDS
+        ],
         "origins_cm": scene.sensors_cm.tolist(),
         "bearings_deg": {k: ([None] * len(SENSOR_IDS) if is_clutter else v) for k, v in bearings.items()},
     }

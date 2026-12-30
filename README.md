@@ -54,9 +54,18 @@ flowchart TD
     M --> G{"중앙 클러터 게이트<br/>(7노드 합의)"}
     G -->|"비표적 판별"| R["오경보 차단<br/>(CLUTTER REJECTED)"]
     G -->|"유효 비행체 노드"| L["RANSAC + WLS<br/>3D 삼각측량"]
-    R -->|"식별·신뢰도 UDP"| H["UE 5.8 HUD<br/>레티클 · 7노드 레이더"]
-    L -->|"3D 좌표·식별 UDP"| H
+    R -->|"식별·신뢰도·5Hz XAI UDP"| H["UE 5.8 HUD<br/>72% 3D 뷰 · 28% 사이드바"]
+    L -->|"3D 좌표·식별·5Hz XAI UDP"| H
+    H --> S["SPLIT · RADAR · SIGNAL"]
 ```
+
+### 관제 사이드바 (`72%` 가림 없는 3D 뷰포트 + `28%` 도킹 계기판)
+
+| 탭 (`Tab` / 클릭) | 오른쪽 28% 다크 전술 패널 구성 |
+| --- | --- |
+| `[1: SPLIT]` | 상단에 **7노드 다중 반구 레이더**, 하단에 대표 노드의 **실시간 오실로스코프(72 ms)** · **24밴드 로그 스펙트럼(`30Hz~5kHz`)** · **Multi-ACCDOA $\|\mathbf{v}\|_2$ 게이지 & 7노드 합의 배지**를 동시 표시합니다. |
+| `[2: RADAR]` | 7노드 다중 반구 레이더를 크게 확대하고 수평 거리·고도·RANSAC 3D 추정 좌표 및 7노드 합의 투표를 표시합니다. |
+| `[3: SIGNAL]` | 7개 센서 노드(`C, N1~N6`) 각각의 실시간 32포인트 파형과 개별 클래스 분류·채택 상태(`INLIER / CLUTTER / OUTLIER`)를 나란히 비교합니다. |
 
 ### 4종 음향 시그니처 물리 모델 (`F1 ~ F4` 실시간 전환)
 
@@ -75,7 +84,7 @@ flowchart TD
 | Conformer + Multi-ACCDOA 모델 | [`seld/aeroseld_conformer.py`](seld/aeroseld_conformer.py) | 18채널 Log-Mel/SALSA-Lite/GCC-PHAT 특징 추출, DS-Conformer, ADPIT 학습·추론 |
 | 사전 학습 가중치 (`555K` params) | [`seld/weights/aeroseld_conformer.pt`](seld/weights/aeroseld_conformer.pt) | 거리·SNR·도플러·1차 반사·다중 중첩 조건으로 학습된 즉시 추론 체크포인트 |
 | 7노드 AI 중앙 융합 & UDP 브릿지 | [`_orca_workspace/04_sim_bridge/`](_orca_workspace/04_sim_bridge/) | `ue5_acoustic_bridge.py`, `fob_doa.py`, `fob_fusion.py` 클러터 차단 및 RANSAC/WLS |
-| UE 5.8 C++ 런타임 & 7노드 레이더 | [`DroneSim/Plugins/AeroAcoustics/`](DroneSim/Plugins/AeroAcoustics/) | `F1~F4` 시그니처 전환, 절차적 오디오, AI 식별 레티클 및 다중 반구 레이더 HUD |
+| UE 5.8 C++ 런타임 & 도킹 사이드바 | [`DroneSim/Plugins/AeroAcoustics/`](DroneSim/Plugins/AeroAcoustics/) | `F1~F4`·`F5`·`4` 전환, `72%/28%` 비가림 분할 뷰, 7노드 레이더와 XAI 오실로스코프·스펙트럼 HUD |
 
 ---
 
@@ -107,7 +116,7 @@ flowchart TD
 | --- | ---: | ---: | ---: | ---: | ---: | --- |
 | **7노드 분류 정확도** | **100.0%** | **100.0%** | **100.0%** | **100.0%** | **100.0%** | **RTX 3060 Ti: `7.73 ms`** (`0.77 ms/노드`) |
 | **클러터 차단율** | **100.0%** | **100.0%** | **100.0%** | **100.0%** | **100.0%** | **CPU (Py 3.13): `33.57 ms`** (`3.36 ms/노드`) |
-| **단일 노드 DOA 중앙값** | **3.70°** | **3.70°** | **4.36°** | **5.62°** | **8.60°** | 갱신 주기 `600 ms` 대비 **17.9×~77.6× 실시간** |
+| **단일 노드 DOA 중앙값** | **3.70°** | **3.70°** | **4.36°** | **5.62°** | **8.60°** | 5 Hz 주기 `200 ms` 대비 **6.0×~25.9× 실시간** |
 
 <div align="center">
 <img src="docs/media/doa_multi_hemisphere.png" alt="1인칭 시점과 7노드 다중 반구 레이더 화면" width="960" />
@@ -159,8 +168,10 @@ py -3.13 .\_orca_workspace\04_sim_bridge\ue5_acoustic_bridge.py --fob --audio-so
 | `1` / `2` | 기지 상공 저속 순환(`1`) / 북동쪽 1.4 km 고속 산악 접근 비행(`2`) 전환 |
 | `3` | 기지 남쪽 상공 고정 조감도 ↔ 지상 1인칭 시점 전환 |
 | `4` | 소형 ↔ 대형 쿼드콥터 메시와 대응 WAV 프리셋 전환 |
-| `F5` | 합성 ↔ WAV 우선 전환. HUD에 브릿지가 확인한 `SRC: SYNTH` 또는 `SRC: REAL-WAV` 표시 |
-| `Tab` / `R` | 우측 하단 7노드 반구 레이더 확대 ↔ 축소 |
+| `F5` | 합성 ↔ WAV 우선 전환. 좌측 상단 HUD에 브릿지가 확인한 `SRC: SYNTH` 또는 `SRC: REAL-WAV` 표시 |
+| `Tab` / `R` | 우측 28% 관제 사이드바 탭 순환 (`SPLIT` → `RADAR` → `SIGNAL` → `SPLIT`) |
+| 사이드바 탭 클릭 | 마우스 커서가 표시된 조감도(`3`)에서 상단 탭을 직접 클릭해 전환 |
+| `L` | HUD 표시 언어를 영어 ↔ 한국어로 실시간 전환 |
 | `V` | 3노드 기준선 디버그 시선 표시 |
 | `WASD` / 마우스 / `Space` | 지상 1인칭 이동 / 시점 회전 / 점프 |
 

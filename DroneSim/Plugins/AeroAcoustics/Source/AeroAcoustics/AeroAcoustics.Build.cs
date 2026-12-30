@@ -5,7 +5,7 @@ public class AeroAcoustics : ModuleRules
     {
         PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
         PrivateDependencyModuleNames.AddRange(new[] {
-            "Core", "CoreUObject", "Engine", "InputCore", "Sockets", "Networking", "Json"
+            "Core", "CoreUObject", "Engine", "InputCore", "Sockets", "Networking", "Json", "SlateCore"
         });
     }
 }

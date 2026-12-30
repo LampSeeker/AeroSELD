@@ -22,11 +22,14 @@ py -3.13 .\_orca_workspace\04_sim_bridge\ue5_acoustic_bridge.py --fob
 | `1` | 기지 상공의 기존 저속 웨이포인트 순환 |
 | `2` | 북동쪽 1,400 m·고도 220 m 출발. 800 m까지 28 m/s 접근, 300 m까지 지면 +45 m 추종, 기지 중심 상공 25 m까지 30 m/s 하강. 약 49초마다 반복 |
 | `3` | 기지 남쪽 상공의 고정 조감도와 1인칭을 전환. 조감도에서는 레이더가 확대되고 이동·시점 입력이 멈춘다 |
+| `4` | 소형(`drone_small_249g`) ↔ 대형(`drone_large_matrice300`) 쿼드콥터 메시 및 WAV 프리셋 전환 |
 | `F1` | 현재 음원을 `Quadcopter_Small`(`180~380 Hz` BPF + 고주파 배음, HUD: `QUAD-UAV`)로 즉시 전환 |
 | `F2` | 현재 음원을 `FixedWing_UAV`(`90~160 Hz` 연속 엔진음 + 도플러 편이, HUD: `FIXED-UAV`)로 즉시 전환 |
 | `F3` | 현재 음원을 `Helicopter_Heavy`(`20~35 Hz` 저주파 블레이드 슬랩 변조, HUD: `HEAVY-HELI`)로 즉시 전환 |
 | `F4` | 비표적 간섭음 `Ambient_Clutter`(산악 돌풍 + 고주파 새소리 처프, HUD: `[CLUTTER] REJECTED` 오경보 차단 테스트)로 즉시 전환 |
-| `R` | 우측 하단 반구 레이더를 확대하거나 기본 크기로 복귀 |
+| `F5` | 합성(`SYNTH`) ↔ 실측 WAV 우선(`REAL-WAV`) 입력 전환 |
+| `Tab` / `R` (또는 탭 클릭) | 우측 28% 관제 사이드바 뷰 전환: `[1:SPLIT]`(레이더 + 오실로스코프·스펙트럼·XAI) → `[2:RADAR]`(레이더 집중) → `[3:SIGNAL]`(7노드 개별 파형·투표 상세) |
+| `L` | HUD 표시 언어를 영어 ↔ 한국어로 전환 |
 
 레이더의 금색 SRC-01 블립과 3초 궤적은 시뮬레이션 좌표다. 1,400·1,000·600·300·100 m 링과 DIST는 기지 중심 수평거리다. 각 노드 반구의 반경은 550 m다. 에메랄드 영역은 현재 음원 고도에서 두 개 이상 반구가 겹치는 단면이다. `3D FIX (N NODES)`는 중첩에 들어온 유효한 융합 위치와 채택된 광선 수를 표시한다. 채택된 DOA는 실선, 기각된 방향은 점선이다.
 
@@ -73,11 +76,11 @@ py -3.13 .\_orca_workspace\04_sim_bridge\report_network.py .\DroneSim\Saved\Logs
 
 ## UDP v2와 실측 재생
 
-`4`는 쿼드콥터 메시와 WAV 프리셋을 전환합니다. `F5`는 SELD 입력을 합성과 WAV 우선 모드 사이에서 전환하며, `Tab`은 레이더를 확대하거나 축소합니다. 로컬 WAV 경로를 바꿀 경우 브릿지의 `--wav-dir`과 UE 실행 스크립트의 `-WavDir`에 같은 경로를 지정합니다.
+`4`는 쿼드콥터 메시와 WAV 프리셋을 전환합니다. `F5`는 SELD 입력을 합성과 WAV 우선 모드 사이에서 전환하며, `Tab`(또는 `R`/탭 클릭)은 우측 28% 도킹 관제 사이드바의 `SPLIT / RADAR / SIGNAL` 뷰를 전환하고 `L`은 영어/한국어 HUD를 전환합니다. 로컬 WAV 경로를 바꿀 경우 브릿지의 `--wav-dir`과 UE 실행 스크립트의 `-WavDir`에 같은 경로를 지정합니다.
 
 v2 요청에서 `audio_preset`은 클래스 폴더 내 WAV의 확장자 없는 이름이고, `audio_source`는 시작 모드를 따르는 빈 문자열 또는 런타임 오버라이드(`synthetic`, `hybrid`)입니다. 브릿지는 `audio_revision`을 응답에 돌려보내 UE가 전환 전 응답을 무시할 수 있게 합니다. 응답의 `audio_source`는 실제 입력(`SYNTH`, `REAL-WAV`, `RECORDED`)이며, `audio_clip`은 실제 사용한 WAV 이름입니다.
 
-UE는 루프백 UDP 50050으로 5 Hz에 `v=2`, `type=scene`, `session`, `seq`, `flight_epoch`, `source_class`, `sensors_cm`, `source_cm`, `ground_z_cm`(`network_cm` 포함)를 송신한다. 브릿지는 `seld/aeroseld_conformer.py`(`seld/weights/aeroseld_conformer.pt`, Depthwise Separable Conformer + Multi-ACCDOA)로 10개 어레이(7노드 분산 + 3노드 기준선)를 약 `1.67 Hz` 주기(`1.28 s` 시간창)로 동시 추론해 `type=doa`를 반환한다. 응답에는 `predicted_class`, `class_confidence`, `is_clutter`가 추가되며, 다수 노드가 `Ambient_Clutter`로 판별하면 `is_clutter=true`로 삼각측량을 차단(`CLUTTER REJECTED`)하고 유효 비행체 노드만으로 RANSAC + WLS 3D 위치를 산출한다. 상세 AI 식별·SNR 벤치마크는 [AI SELD 벤치마크](../../docs/ai-seld-benchmark.md)에 정리되어 있다. `--fob`을 생략하면 기존 [v1 규격](bridge_protocol.md)을 사용한다.
+UE는 루프백 UDP 50050으로 5 Hz에 `v=2`, `type=scene`, `session`, `seq`, `flight_epoch`, `source_class`, `sensors_cm`, `source_cm`, `ground_z_cm`(`network_cm` 포함)를 송신한다. 브릿지는 `seld/aeroseld_conformer.py`(`seld/weights/aeroseld_conformer.pt`, Depthwise Separable Conformer + Multi-ACCDOA)로 10개 어레이(7노드 분산 + 3노드 기준선)를 **5 Hz 실시간 주기**(`1.28 s` 시간창)로 동시 추론해 `type=doa`를 반환한다. 응답에는 `predicted_class`, `class_confidence`, `is_clutter`와 함께 우측 XAI 관제 사이드바용 경량 텔레메트리(`waveform_64`, `spectrum_24`, `class_norms`, `rep_node`, 7노드 개별 파형·투표 상태 `node_votes`)가 포함되며, 다수 노드가 `Ambient_Clutter`로 판별하면 `is_clutter=true`로 삼각측량을 차단(`CLUTTER REJECTED`)하고 유효 비행체 노드만으로 RANSAC + WLS 3D 위치를 산출한다. 상세 AI 식별·SNR 벤치마크는 [AI SELD 벤치마크](../../docs/ai-seld-benchmark.md)에 정리되어 있다. `--fob`을 생략하면 기존 [v1 규격](bridge_protocol.md)을 사용한다.
 
 장면에 `network_cm`이 있으면 7배열과 기존 기준선 3배열을 같은 신호로 최대 약 0.83 Hz에서 추론한다. 응답의 `network`에 양·음 고각의 `bearings`, `fix_cm`, `inliers`, `baseline_fix_cm`을 보낸다. 7배열은 RANSAC으로 이상치를 제외한 뒤 신뢰도와 거리를 가중해 위치를 푼다. 기존 3배열은 6 m RMS 잔차 기준을 사용한다. 7배열 화면의 응답 유효 시간은 2초다. 실측 NPZ 재생은 기존 3배열 경로를 사용한다.
 

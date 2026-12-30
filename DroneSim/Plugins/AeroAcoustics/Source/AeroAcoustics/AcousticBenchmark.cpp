@@ -11,6 +11,7 @@
 #include "DrawDebugHelpers.h"
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
+#include "Engine/Font.h"
 #include "Engine/StaticMeshActor.h"
 #include "EngineUtils.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -35,10 +36,12 @@ const FLinearColor Colors[] = {{.29f, .87f, 1}, {1, .74f, .28f}, {.75f, .94f, .4
 const FVector Waypoints[] = {{800,-1900,2300}, {2600,-1200,2700}, {2600,900,2400}, {500,1300,2000}};
 constexpr double FlightLeg = 14;
 constexpr double SpeedOfSoundMps = 343;
-// Keeps the 1.4 km route and all seven masts in frame, clear of terrain and of the expanded radar.
-const FVector AerialLocation(13100, 109200, 95000);
-const FRotator AerialRotation(-40.1, -94.7, 0);
+// Centers all 7 masts and the 1.4 km mountain approach inside the left 72% 3D viewport (u in [8.7%..63.9%], mid=36.3%).
+const FVector AerialLocation(13100, 114000, 98000);
+const FRotator AerialRotation(-40.5, -84.7, 0);
 constexpr float AerialFov = 77;
+constexpr float ViewportSplitRatio = 0.72f;
+constexpr float FirstPersonCenterYawOffset = 17.0f;
 constexpr double DemoWarmup = 15;
 const TCHAR* NetworkIds[] = {TEXT("C"), TEXT("N1"), TEXT("N2"), TEXT("N3"), TEXT("N4"), TEXT("N5"), TEXT("N6")};
 const TCHAR* SourceClassIds[] = {
@@ -128,6 +131,7 @@ void ABenchmarkHUD::BeginPlay()
     FParse::Value(FCommandLine::Get(), TEXT("AeroCaptureDir="), CaptureDir);
     bHemisphereOnly = FParse::Param(FCommandLine::Get(), TEXT("AeroCaptureHemisphere"));
     bCaptureDemo = FParse::Param(FCommandLine::Get(), TEXT("AeroCaptureDemo"));
+    bKoreanHud = FParse::Param(FCommandLine::Get(), TEXT("AeroHudKorean"));
     bDemoCycle = FParse::Param(FCommandLine::Get(), TEXT("AeroDemoCycle"));
     Started = GetWorld()->GetTimeSeconds();
     FlightStarted = Started;
@@ -352,7 +356,8 @@ void ABenchmarkHUD::StartFlight()
     Drone->Tags.Add(TEXT("SRC-01"));
     if (APawn* Pawn = PlayerOwner->GetPawn())
     {
-        const FRotator Look = (Drone->GetActorLocation() - Pawn->GetPawnViewLocation()).Rotation();
+        FRotator Look = (Drone->GetActorLocation() - Pawn->GetPawnViewLocation()).Rotation();
+        Look.Yaw += FirstPersonCenterYawOffset;
         PlayerOwner->SetControlRotation(Look);
     }
     StartAudio();
@@ -465,6 +470,15 @@ void ABenchmarkHUD::InvalidateAudioSource()
     bHasAiPrediction = bLocated = bNetworkLocated = bIsClutter = false;
     for (bool& Value : Valid) Value = false;
     for (bool& Value : NetworkValid) Value = false;
+    for (float& Value : WaveformTarget) Value = 0.f;
+    for (float& Value : SpectrumTarget) Value = 0.f;
+    for (float& Value : ClassNormTarget) Value = 0.f;
+    for (int32 N = 0; N < 7; ++N)
+    {
+        NodeVoteState[N] = 0;
+        NodeVoteConf[N] = 0.f;
+        for (float& Value : NodeWaveTarget[N]) Value = 0.f;
+    }
 }
 
 void ABenchmarkHUD::RefreshAudio(const FString& Clip)
@@ -499,12 +513,34 @@ void ABenchmarkHUD::RefreshAudio(const FString& Clip)
     }
 }
 
+const TCHAR* ABenchmarkHUD::SourceHint() const
+{
+    static const TCHAR* KoreanHints[] = {
+        TEXT("[F1] 쿼드콥터"), TEXT("[F2] 고정익"), TEXT("[F3] 헬기"), TEXT("[F4] 자연 소음")
+    };
+    return HudText(SourceKeyHints[SourceClassIndex], KoreanHints[SourceClassIndex]);
+}
+
+void ABenchmarkHUD::DrawHudText(const FString& Text, FLinearColor Color, float X, float Y, float Scale)
+{
+    if (bKoreanHud && !KoreanHudFont)
+    {
+        KoreanHudFont = NewObject<UFont>(this);
+        KoreanHudFont->FontCacheType = EFontCacheType::Runtime;
+        KoreanHudFont->LegacyFontSize = 9;
+        KoreanHudFont->GetMutableInternalCompositeFont().DefaultTypeface.AppendFont(
+            TEXT("Regular"), FPaths::EngineContentDir() / TEXT("Slate/Fonts/DroidSansFallback.ttf"),
+            EFontHinting::Default, EFontLoadingPolicy::LazyLoad);
+    }
+    DrawText(Text, Color, X, Y, bKoreanHud ? KoreanHudFont.Get() : GEngine->GetSmallFont(), Scale);
+}
+
 FString ABenchmarkHUD::GetShortClassLabel() const
 {
-    if (bIsClutter || PredictedClass == TEXT("Ambient_Clutter")) return TEXT("CLUTTER");
-    if (PredictedClass == TEXT("FixedWing_UAV")) return TEXT("FIXED-UAV");
-    if (PredictedClass == TEXT("Helicopter_Heavy")) return TEXT("HEAVY-HELI");
-    return TEXT("QUAD-UAV");
+    if (bIsClutter || PredictedClass == TEXT("Ambient_Clutter")) return HudText(TEXT("CLUTTER"), TEXT("자연 소음"));
+    if (PredictedClass == TEXT("FixedWing_UAV")) return HudText(TEXT("FIXED-UAV"), TEXT("고정익 무인기"));
+    if (PredictedClass == TEXT("Helicopter_Heavy")) return HudText(TEXT("HEAVY-HELI"), TEXT("대형 헬기"));
+    return HudText(TEXT("QUAD-UAV"), TEXT("쿼드콥터"));
 }
 
 FLinearColor ABenchmarkHUD::GetAiClassColor() const
@@ -520,7 +556,7 @@ FString ABenchmarkHUD::FormatAiBadge(const TCHAR* Suffix) const
 {
     if (!bHasAiPrediction)
     {
-        return FString::Printf(TEXT("[%s] SYNCHRONIZING"), SourceKeyHints[SourceClassIndex]);
+        return HudFormat(TEXT("[%s] SYNCHRONIZING"), TEXT("%s 연결 중"), SourceHint());
     }
     const int32 Pct = FMath::Clamp(FMath::RoundToInt(ClassConfidence * 100.0), 0, 100);
     const FString Core = FString::Printf(TEXT("[%s | %d%%]"), *GetShortClassLabel(), Pct);
@@ -604,6 +640,7 @@ void ABenchmarkHUD::Tick(float Delta)
     const double Now = GetWorld()->GetTimeSeconds();
     const double Time = Now - Started;
     UpdateFlight(Now, Delta);
+    if (PlayerOwner->WasInputKeyJustPressed(EKeys::L)) bKoreanHud = !bKoreanHud;
     if (PlayerOwner->WasInputKeyJustPressed(EKeys::F1)) SelectSourceSignature(0);
     if (PlayerOwner->WasInputKeyJustPressed(EKeys::F2)) SelectSourceSignature(1);
     if (PlayerOwner->WasInputKeyJustPressed(EKeys::F3)) SelectSourceSignature(2);
@@ -624,9 +661,42 @@ void ABenchmarkHUD::Tick(float Delta)
     }
     if (PlayerOwner->WasInputKeyJustPressed(EKeys::Tab) || PlayerOwner->WasInputKeyJustPressed(EKeys::R))
     {
-        bScopeExpanded = !bScopeExpanded;
-        UE_LOG(LogTemp, Display, TEXT("AeroSELD hemisphere %s"), bScopeExpanded ? TEXT("expanded") : TEXT("compact"));
+        SidebarTab = (SidebarTab + 1) % 3;
+        UE_LOG(LogTemp, Display, TEXT("AeroSELD sidebar tab=%d"), SidebarTab + 1);
     }
+    if (PlayerOwner->WasInputKeyJustPressed(EKeys::LeftMouseButton))
+    {
+        float MouseX = 0.f, MouseY = 0.f;
+        if (PlayerOwner->GetMousePosition(MouseX, MouseY))
+        {
+            const FVector2D Cursor(MouseX, MouseY);
+            for (int32 T = 0; T < 3; ++T)
+            {
+                if (TabHitBoxes[T].bIsValid && TabHitBoxes[T].IsInside(Cursor))
+                {
+                    SidebarTab = T;
+                    UE_LOG(LogTemp, Display, TEXT("AeroSELD sidebar tab clicked=%d"), SidebarTab + 1);
+                    break;
+                }
+            }
+        }
+    }
+    // Smooth 60-90 fps display interpolation for 5 Hz XAI oscilloscope, 24-band Mel spectrum, and Multi-ACCDOA norms
+    const float InterpAlpha = FMath::Clamp(Delta * 14.f, 0.05f, 1.f);
+    const float PeakDecay = Delta * 0.38f;
+    for (int32 I = 0; I < 64; ++I)
+        WaveformDisplay[I] = FMath::Lerp(WaveformDisplay[I], WaveformTarget[I], InterpAlpha);
+    for (int32 B = 0; B < 24; ++B)
+    {
+        SpectrumDisplay[B] = FMath::Lerp(SpectrumDisplay[B], SpectrumTarget[B], InterpAlpha);
+        SpectrumPeaks[B] = FMath::Max(SpectrumDisplay[B], FMath::Max(0.f, SpectrumPeaks[B] - PeakDecay));
+    }
+    for (int32 C = 0; C < 4; ++C)
+        ClassNormDisplay[C] = FMath::Lerp(ClassNormDisplay[C], ClassNormTarget[C], InterpAlpha);
+    for (int32 N = 0; N < 7; ++N)
+        for (int32 K = 0; K < 32; ++K)
+            NodeWaveDisplay[N][K] = FMath::Lerp(NodeWaveDisplay[N][K], NodeWaveTarget[N][K], InterpAlpha);
+
     if (PlayerOwner->WasInputKeyJustPressed(EKeys::Three)) SetAerial(!bAerial);
     if (Rotor && Rotor->GetAvailableAudioByteCount() < RotorLoop.Num() * sizeof(int16))
     {
@@ -703,6 +773,7 @@ void ABenchmarkHUD::SetAerial(bool bOn)
         Look.ColorGain = FVector4(1.6, 1.65, 1.7, 1);
     }
     bAerial = bScopeExpanded = bOn;
+    PlayerOwner->bShowMouseCursor = bOn && !bCaptureDemo;
     PlayerOwner->SetIgnoreMoveInput(bOn);
     PlayerOwner->SetIgnoreLookInput(bOn);
     PlayerOwner->SetViewTarget(bOn ? static_cast<AActor*>(Aerial.Get()) : PlayerOwner->GetPawn());
@@ -811,10 +882,10 @@ void ABenchmarkHUD::ReadFrames()
 {
     for (int32 Count = 0; Count < 32; ++Count)
     {
-        uint8 Buffer[4098];
+        uint8 Buffer[8194];
         int32 Size;
-        if (!Socket->Recv(Buffer, 4097, Size)) break;
-        if (Size < 1 || Size > 4096) continue;
+        if (!Socket->Recv(Buffer, 8193, Size)) break;
+        if (Size < 1 || Size > 8192) continue;
         Buffer[Size] = 0;
         TSharedPtr<FJsonObject> Frame;
         if (FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(FString(UTF8_TO_TCHAR(Buffer))), Frame)
@@ -870,6 +941,69 @@ bool ABenchmarkHUD::ApplyFrame(const FJsonObject& Frame)
     }
     const FVector SourceAtSample = SentSources[Received % UE_ARRAY_COUNT(SentSources)];
     ApplyNetworkFrame(Frame, SourceAtSample);
+
+    // Parse 5 Hz XAI signal telemetry (waveform_64, spectrum_24, class_norms, node_votes)
+    FString InRepNode;
+    if (Frame.TryGetStringField(TEXT("rep_node"), InRepNode) && !InRepNode.IsEmpty())
+        RepNodeId = InRepNode;
+    const TArray<TSharedPtr<FJsonValue>>* WaveArr = nullptr;
+    if (Frame.TryGetArrayField(TEXT("waveform_64"), WaveArr) && WaveArr->Num() == 64)
+    {
+        for (int32 I = 0; I < 64; ++I)
+        {
+            double V = 0.0;
+            if ((*WaveArr)[I]->TryGetNumber(V) && FMath::IsFinite(V))
+                WaveformTarget[I] = FMath::Clamp(float(FMath::Abs(V) > 1.5 ? V / 100.0 : V), -1.f, 1.f);
+        }
+    }
+    const TArray<TSharedPtr<FJsonValue>>* SpecArr = nullptr;
+    if (Frame.TryGetArrayField(TEXT("spectrum_24"), SpecArr) && SpecArr->Num() == 24)
+    {
+        for (int32 B = 0; B < 24; ++B)
+        {
+            double V = 0.0;
+            if ((*SpecArr)[B]->TryGetNumber(V) && FMath::IsFinite(V))
+                SpectrumTarget[B] = FMath::Clamp(float(V > 1.5 ? V / 100.0 : V), 0.f, 1.f);
+        }
+    }
+    const TArray<TSharedPtr<FJsonValue>>* NormsArr = nullptr;
+    if (Frame.TryGetArrayField(TEXT("class_norms"), NormsArr) && NormsArr->Num() == 4)
+    {
+        for (int32 C = 0; C < 4; ++C)
+        {
+            double V = 0.0;
+            if ((*NormsArr)[C]->TryGetNumber(V) && FMath::IsFinite(V))
+                ClassNormTarget[C] = FMath::Clamp(float(V), 0.f, 1.f);
+        }
+    }
+    const TArray<TSharedPtr<FJsonValue>>* VotesArr = nullptr;
+    if (Frame.TryGetArrayField(TEXT("node_votes"), VotesArr))
+    {
+        for (int32 N = 0; N < FMath::Min(7, VotesArr->Num()); ++N)
+        {
+            const TSharedPtr<FJsonObject>* VoteObj = nullptr;
+            if (!(*VotesArr)[N]->TryGetObject(VoteObj) || !VoteObj) continue;
+            FString Cls, St;
+            double Conf = 0.0;
+            (*VoteObj)->TryGetStringField(TEXT("cls"), Cls);
+            (*VoteObj)->TryGetStringField(TEXT("state"), St);
+            (*VoteObj)->TryGetNumberField(TEXT("conf"), Conf);
+            NodeVoteClass[N] = Cls;
+            NodeVoteConf[N] = FMath::Clamp(float(Conf), 0.f, 1.f);
+            NodeVoteState[N] = (St == TEXT("INLIER")) ? 1 : ((St == TEXT("CLUTTER")) ? 2 : 0);
+            const TArray<TSharedPtr<FJsonValue>>* W32 = nullptr;
+            if ((*VoteObj)->TryGetArrayField(TEXT("wave_32"), W32) && W32->Num() == 32)
+            {
+                for (int32 K = 0; K < 32; ++K)
+                {
+                    double WV = 0.0;
+                    if ((*W32)[K]->TryGetNumber(WV) && FMath::IsFinite(WV))
+                        NodeWaveTarget[N][K] = FMath::Clamp(float(FMath::Abs(WV) > 1.5 ? WV / 100.0 : WV), -1.f, 1.f);
+                }
+            }
+        }
+    }
+
     if (bIsClutter)
     {
         for (int32 I = 0; I < 3; ++I) Valid[I] = false;
@@ -970,32 +1104,35 @@ void ABenchmarkHUD::DrawHUD()
     if (!Canvas || !PlayerOwner) return;
     const float Scale = FMath::Clamp(Canvas->ClipX / 1280.f, .55f, 1.8f);
     const bool bFresh = GetWorld()->GetTimeSeconds() - LastFrame < (bNetworkReady ? 2.0 : 1.25);
-    // The compass would cover the far end of the route.
+    // Left 72% pure non-occluded 3D viewport overlays; Right 28% full-height docked tactical sidebar
     if (bAerial) DrawAerialNodes(Scale, bFresh);
     else DrawCompass(Scale, bFresh);
     DrawSource(Scale);
-    DrawHemisphere(Scale, bFresh);
-    DrawRect(FLinearColor(.018f, .032f, .047f, .89f), 12*Scale, 12*Scale, 183*Scale, 26*Scale);
-    DrawText(FString::Printf(TEXT("SRC: %s"), InputSource.IsEmpty() ? TEXT("SYNC") : *InputSource),
-        FLinearColor(.89f, .94f, 1), 20*Scale, 16*Scale, GEngine->GetSmallFont(), Scale);
+    DrawSidebar(Scale, bFresh);
+
+    // Compact top-left audio source badge (12..164 < 175.5 compass left edge -> zero overlap in 1st-person & aerial)
+    const TCHAR* RawSrc = InputSource.IsEmpty() ? HudText(TEXT("SYNC"), TEXT("동기화")) : *InputSource;
+    DrawRect(FLinearColor(.018f, .032f, .047f, .89f), 12*Scale, 12*Scale, 152*Scale, 24*Scale);
+    DrawHudText(HudFormat(TEXT("SRC: %s"), TEXT("입력: %s"), RawSrc),
+        FLinearColor(.89f, .94f, 1), 19*Scale, 15*Scale, Scale * 0.96f);
 }
 
 void ABenchmarkHUD::DrawCompass(float S, bool bFresh)
 {
-    const float Width = 570 * S;
-    const float Left = (Canvas->ClipX - Width) / 2;
+    const float ViewW = ViewportWidth();
+    const float Width = FMath::Min(570.f * S, ViewW - 24.f * S);
+    const float Left = (ViewW - Width) / 2.f;
     const float Top = 24 * S;
     const auto Ink = FLinearColor(.89f, .94f, 1);
     const auto Panel = FLinearColor(.018f, .032f, .047f, .89f);
-    UFont* Font = GEngine->GetSmallFont();
     auto Text = [&](const FString& Value, float X, float Y, FLinearColor Color)
     {
-        DrawText(Value, Color, Left + X * S, Top + Y * S, Font, S * 1.22f);
+        DrawHudText(Value, Color, Left + X * S, Top + Y * S, S * 1.22f);
     };
     DrawRect(Panel, Left, Top, Width, 112 * S);
-    Text(FString::Printf(TEXT("AEROSELD CONFORMER  |  %s"), SourceKeyHints[SourceClassIndex]), 16, 8, GetAiClassColor());
-    const FString State = bFresh || Received < 0 ? Mode : TEXT("STREAM STALE");
-    Text(State + (bSightlines ? TEXT("  |  V ON") : TEXT("  |  V OFF")), 390, 8, Ink);
+    Text(FString::Printf(TEXT("AEROSELD CONFORMER  |  %s"), SourceHint()), 16, 8, GetAiClassColor());
+    const FString State = bFresh || Received < 0 ? Mode : HudText(TEXT("STREAM STALE"), TEXT("신호 끊김"));
+    Text(State + (bSightlines ? HudText(TEXT("  |  V ON"), TEXT("  |  시선 켬")) : HudText(TEXT("  |  V OFF"), TEXT("  |  시선 끔"))), 390, 8, Ink);
     const float Start = 17;
     const float Span = 536;
     DrawLine(Left + Start*S, Top + 43*S, Left + (Start + Span)*S, Top + 43*S, Ink);
@@ -1014,8 +1151,8 @@ void ABenchmarkHUD::DrawCompass(float S, bool bFresh)
             const float X = Left + (Start + Span * Azimuth[I] / 360) * S;
             DrawRect(Colors[I], X - 1.5*S, Top + (28 + I*4)*S, 3*S, (15 - I*4)*S);
         }
-        Text(Active ? FString::Printf(TEXT("%s   AZ %05.1f"), Names[I], Azimuth[I])
-                    : FString::Printf(TEXT("%s   AZ --"), Names[I]), 17 + I*181, 81, Colors[I]);
+        Text(Active ? HudFormat(TEXT("%s   AZ %05.1f"), TEXT("%s   방위각 %05.1f"), Names[I], Azimuth[I])
+                    : HudFormat(TEXT("%s   AZ --"), TEXT("%s   방위각 --"), Names[I]), 17 + I*181, 81, Colors[I]);
     }
 }
 
@@ -1023,9 +1160,10 @@ void ABenchmarkHUD::DrawSource(float S)
 {
     if (!Drone) return;
     const FVector Position = Drone->GetActorLocation();
+    const float ViewW = ViewportWidth();
     FVector2D Pixel;
     if (!PlayerOwner->ProjectWorldLocationToScreen(Position, Pixel) || Pixel.X < 0 || Pixel.Y < 0
-        || Pixel.X >= Canvas->ClipX || Pixel.Y >= Canvas->ClipY) return;
+        || Pixel.X >= ViewW - 2.f || Pixel.Y >= Canvas->ClipY) return;
     if (!bAerial && Pixel.Y < 144 * S) return;
     FVector Eye;
     FRotator Look;
@@ -1036,17 +1174,19 @@ void ABenchmarkHUD::DrawSource(float S)
     const FLinearColor BadgeColor = GetAiClassColor();
     for (const float Sign : {-1.f, 1.f})
     {
-        DrawLine(Pixel.X + Sign*11*S, Pixel.Y, Pixel.X + Sign*23*S, Pixel.Y, BadgeColor, S);
+        DrawLine(FMath::Min(float(Pixel.X + Sign*11*S), ViewW - 2.f), Pixel.Y,
+                 FMath::Min(float(Pixel.X + Sign*23*S), ViewW - 2.f), Pixel.Y, BadgeColor, S);
         DrawLine(Pixel.X, Pixel.Y + Sign*11*S, Pixel.X, Pixel.Y + Sign*23*S, BadgeColor, S);
     }
     if (bAerial)
     {
-        // The airframe is under a pixel from here, so show a dot and the same 3 s trail as the radar.
+        // The airframe is under a pixel from here, so show a dot and the same 3 s trail inside the 72% 3D viewport.
         for (int32 I = 1; I < ScopeTrail.Num(); ++I)
         {
             FVector2D From, To;
             if (!PlayerOwner->ProjectWorldLocationToScreen(ScopeTrail[I - 1].Position, From)
                 || !PlayerOwner->ProjectWorldLocationToScreen(ScopeTrail[I].Position, To)) continue;
+            if (From.X >= ViewW || To.X >= ViewW) continue;
             FLinearColor Tail = BadgeColor;
             Tail.A = float(I) / ScopeTrail.Num();
             DrawLine(From.X, From.Y, To.X, To.Y, Tail, 2*S);
@@ -1054,24 +1194,24 @@ void ABenchmarkHUD::DrawSource(float S)
         DrawRect(BadgeColor, Pixel.X - 3*S, Pixel.Y - 3*S, 6*S, 6*S);
     }
     const float BoxW = 292.f * S;
-    float X = FMath::Clamp(float(Pixel.X + 24*S), 8*S, Canvas->ClipX - BoxW - 8*S);
-    const float Y = FMath::Min(float(Pixel.Y + 20*S), Canvas->ClipY - 58*S);
-    const FBox2D Scope = HemisphereBounds(S);
-    if (X + BoxW > Scope.Min.X && Y + 48*S > Scope.Min.Y)
-        X = FMath::Max(8.f*S, FMath::Min(float(Pixel.X - BoxW - 24*S), float(Scope.Min.X - BoxW - 8*S)));
-    DrawRect(FLinearColor(.018f, .032f, .047f, .92f), X, Y, BoxW, 48*S);
+    float X = float(Pixel.X + 22.f * S);
+    if (X + BoxW > ViewW - 10.f * S)
+        X = FMath::Max(8.f * S, float(Pixel.X - BoxW - 22.f * S));
+    X = FMath::Clamp(X, 8.f * S, FMath::Max(8.f * S, ViewW - BoxW - 10.f * S));
+    const float Y = FMath::Clamp(float(Pixel.Y + 18.f * S), 8.f * S, Canvas->ClipY - 58.f * S);
+    DrawRect(FLinearColor(.014f, .026f, .040f, .92f), X, Y, BoxW, 48*S);
     const bool bFreshAi = GetWorld()->GetTimeSeconds() - LastFrame < (bNetworkReady ? 2.0 : 1.25);
-    const TCHAR* FixSuffix = bIsClutter ? TEXT("REJECTED")
-        : ((bNetworkLocated || bLocated) ? TEXT("3D FIX") : TEXT("DOA TRACK"));
+    const TCHAR* FixSuffix = bIsClutter ? HudText(TEXT("REJECTED"), TEXT("제외"))
+        : ((bNetworkLocated || bLocated) ? HudText(TEXT("3D FIX"), TEXT("3D 위치 확인")) : HudText(TEXT("DOA TRACK"), TEXT("방향 추적")));
     const FString HeaderText = (Mode == TEXT("RECORDED") || Mode == TEXT("REPLAY ENDED"))
-        ? FString(TEXT("RECORDED STREAM  /  SIM FLIGHT"))
+        ? FString(HudText(TEXT("RECORDED STREAM  /  SIM FLIGHT"), TEXT("녹음 재생 / 모의 비행")))
         : (bFreshAi && bHasAiPrediction ? FormatAiBadge(FixSuffix)
-                                        : FString::Printf(TEXT("%s  |  AWAITING AI"), SourceKeyHints[SourceClassIndex]));
-    DrawText(HeaderText, BadgeColor, X + 9*S, Y + 5*S, GEngine->GetSmallFont(), S*1.15f);
+                                        : HudFormat(TEXT("%s  |  AWAITING AI"), TEXT("%s  |  AI 응답 대기"), SourceHint()));
+    DrawHudText(HeaderText, BadgeColor, X + 9*S, Y + 5*S, S*1.15f);
     // Bearings from the aerial camera mean nothing; show the same base-centred distance as the radar.
-    DrawText(bAerial ? FString::Printf(TEXT("DIST %.0f m   ALT %.0f m   %s"), Position.Size2D()/100, Position.Z/100, SourceKeyHints[SourceClassIndex])
-             : FString::Printf(TEXT("AZ %05.1f   EL %+.1f   DIST %.1f m"), Az, Direction.Pitch, Offset.Size()/100),
-             FLinearColor::White, X + 9*S, Y + 24*S, GEngine->GetSmallFont(), S*1.12f);
+    DrawHudText(bAerial ? HudFormat(TEXT("DIST %.0f m   ALT %.0f m   %s"), TEXT("거리 %.0f m   고도 %.0f m   %s"), Position.Size2D()/100, Position.Z/100, SourceHint())
+             : HudFormat(TEXT("AZ %05.1f   EL %+.1f   DIST %.1f m"), TEXT("방위 %05.1f   고각 %+.1f   거리 %.1f m"), Az, Direction.Pitch, Offset.Size()/100),
+             FLinearColor::White, X + 9*S, Y + 24*S, S*1.12f);
 }
 
 void ABenchmarkHUD::CaptureCheck()
@@ -1091,7 +1231,11 @@ void ABenchmarkHUD::CaptureCheck()
     }
     if (CaptureReadyAt == 0) CaptureReadyAt = Now + .4;
     if (APawn* Pawn = PlayerOwner->GetPawn())
-        PlayerOwner->SetControlRotation((Drone->GetActorLocation() - Pawn->GetPawnViewLocation()).Rotation());
+    {
+        FRotator AimLook = (Drone->GetActorLocation() - Pawn->GetPawnViewLocation()).Rotation();
+        AimLook.Yaw += FirstPersonCenterYawOffset;
+        PlayerOwner->SetControlRotation(AimLook);
+    }
     if (Now < CaptureReadyAt || Now - SightlineToggleTime < .4) return;
     const TCHAR* File = bHemispherePending ? TEXT("doa_multi_hemisphere.png")
         : bHudPending ? TEXT("doa_live_hud.png") : TEXT("doa_live_sightline.png");

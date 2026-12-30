@@ -4,7 +4,8 @@ param(
     [string]$WavDir = (Join-Path $PSScriptRoot "assets/wav"),
     [switch]$Capture,
     [switch]$CaptureHemisphere,
-    [switch]$CaptureDemoWebp
+    [switch]$CaptureDemoWebp,
+    [switch]$KoreanHud
 )
 
 $ErrorActionPreference = 'Stop'
@@ -30,6 +31,7 @@ $Launch = @(
     ('-AeroNetworkPlan="{0}"' -f $NetworkPlan),
     ('-AeroWavDir="{0}"' -f [System.IO.Path]::GetFullPath($WavDir))
 )
+if ($KoreanHud -or $CaptureDemoWebp) { $Launch += '-AeroHudKorean' }
 if ($CaptureDemoWebp) {
     $Ffmpeg = & py -3.13 -c 'import imageio_ffmpeg; print(imageio_ffmpeg.get_ffmpeg_exe())'
     if ($LASTEXITCODE -ne 0) { throw 'Run: py -3.13 -m pip install imageio-ffmpeg' }

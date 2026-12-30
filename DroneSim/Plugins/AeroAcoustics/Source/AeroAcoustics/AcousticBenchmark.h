@@ -45,6 +45,18 @@ private:
     void InvalidateAudioSource();
     void SelectSourceSignature(int32 ClassIndex);
     void RebuildProceduralAudio(int32 ClassIndex);
+    const TCHAR* HudText(const TCHAR* English, const TCHAR* Korean) const
+    {
+        return bKoreanHud ? Korean : English;
+    }
+    template <typename... Args>
+    FString HudFormat(UE::Core::TCheckedFormatString<TCHAR, Args...> English,
+                      UE::Core::TCheckedFormatString<TCHAR, Args...> Korean, Args... Values) const
+    {
+        return FString::Printf(bKoreanHud ? Korean : English, Values...);
+    }
+    void DrawHudText(const FString& Text, FLinearColor Color, float X, float Y, float Scale);
+    const TCHAR* SourceHint() const;
     FString GetShortClassLabel() const;
     FString FormatAiBadge(const TCHAR* Suffix) const;
     FLinearColor GetAiClassColor() const;
@@ -57,8 +69,12 @@ private:
     bool ApplyFrame(const FJsonObject& Frame);
     void DrawCompass(float Scale, bool bFresh);
     void DrawSource(float Scale);
-    FBox2D HemisphereBounds(float Scale) const;
-    void DrawHemisphere(float Scale, bool bFresh);
+    float ViewportWidth() const;
+    FBox2D SidebarBounds() const;
+    void DrawSidebar(float Scale, bool bFresh);
+    void DrawRadarWidget(float X, float Y, float SX, float SY, float WidgetH, bool bFresh, bool bCompact);
+    void DrawXaiWidgets(float X, float Y, float SX, float SY, bool bFresh, bool bShowVotes);
+    void DrawSignalTab(float X, float Y, float SX, float SY, bool bFresh);
     void DrawSightlines() const;
     void SetAerial(bool bOn);
     void DrawAerialNodes(float Scale, bool bFresh);
@@ -111,6 +127,23 @@ private:
     double ClassConfidence = 0.0;
     bool bIsClutter = false;
     bool bHasAiPrediction = false;
+    UPROPERTY(Transient) TObjectPtr<UFont> KoreanHudFont;
+    bool bKoreanHud = false;
+    int32 SidebarTab = 0; // 0: [1: SPLIT], 1: [2: RADAR], 2: [3: SIGNAL]
+    FBox2D TabHitBoxes[3]{};
+    FString RepNodeId = TEXT("C");
+    float WaveformTarget[64]{};
+    float WaveformDisplay[64]{};
+    float SpectrumTarget[24]{};
+    float SpectrumDisplay[24]{};
+    float SpectrumPeaks[24]{};
+    float ClassNormTarget[4]{};
+    float ClassNormDisplay[4]{};
+    int32 NodeVoteState[7]{}; // 0: OUTLIER (grey), 1: INLIER (green), 2: CLUTTER (orange)
+    FString NodeVoteClass[7]{};
+    float NodeVoteConf[7]{};
+    float NodeWaveTarget[7][32]{};
+    float NodeWaveDisplay[7][32]{};
     TArray<FVector> InboundRoute;
     TArray<double> InboundTimes;
     bool bLocated = false;
