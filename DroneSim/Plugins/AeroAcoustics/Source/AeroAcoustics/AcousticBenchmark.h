@@ -6,6 +6,7 @@
 #include "GameFramework/HUD.h"
 #include "AcousticBenchmark.generated.h"
 
+class ACameraActor;
 class UCameraComponent;
 class UAudioComponent;
 class USoundWaveProcedural;
@@ -51,10 +52,13 @@ private:
     FBox2D HemisphereBounds(float Scale) const;
     void DrawHemisphere(float Scale, bool bFresh);
     void DrawSightlines() const;
+    void SetAerial(bool bOn);
+    void DrawAerialNodes(float Scale, bool bFresh);
     void CaptureCheck();
 
     UPROPERTY() TObjectPtr<AActor> Drone;
     UPROPERTY() TObjectPtr<AActor> Radar;
+    UPROPERTY() TObjectPtr<ACameraActor> Aerial;
     UPROPERTY() TArray<TObjectPtr<AActor>> Heads;
     UPROPERTY() TArray<TObjectPtr<AActor>> NetworkHeads;
     UPROPERTY() TArray<TObjectPtr<AActor>> NetworkMasts;
@@ -68,6 +72,7 @@ private:
         double Time;
     };
     TArray<FScopeTrailPoint> ScopeTrail;
+    TArray<FVector> PassFixes;
     FRandomStream Noise{42};
     FSocket* Socket = nullptr;
     TSharedPtr<FInternetAddr> Bridge;
@@ -97,6 +102,8 @@ private:
     bool bHemisphereOnly = false;
     bool bInbound = false;
     bool bScopeExpanded = false;
+    bool bAerial = false;
+    bool bCaptureDemo = false;
     int32 FlightEpoch = 0;
     int32 FirstFlightSeq = 0;
     double FlightStarted = 0;

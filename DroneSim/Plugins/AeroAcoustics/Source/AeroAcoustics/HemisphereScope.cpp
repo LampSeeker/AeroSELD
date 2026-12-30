@@ -46,6 +46,36 @@ FBox2D ABenchmarkHUD::HemisphereBounds(float Scale) const
     return FBox2D(Corner - S * FVector2D(380, 301), Corner);
 }
 
+void ABenchmarkHUD::DrawAerialNodes(float S, bool bFresh)
+{
+    for (int32 I = 0; bNetworkReady && I < 7; ++I)
+    {
+        // Masts are a few pixels tall from here, so mark each one and where its PTZ head really points.
+        const FVector Aim = NetworkHeads[I]->GetActorQuat().RotateVector(FVector(0, -1, 0));
+        FVector2D At, Tip;
+        if (!PlayerOwner->ProjectWorldLocationToScreen(NetworkOrigins[I], At)
+            || !PlayerOwner->ProjectWorldLocationToScreen(NetworkOrigins[I] + 9000 * Aim, Tip)) continue;
+        const bool bTracking = bFresh && NetworkInlier[I];
+        FLinearColor Color = NodeColors[I];
+        Color.A = bTracking ? 1.f : .8f;
+        DrawLine(At.X, At.Y, Tip.X, Tip.Y, Color, (bTracking ? 2.2f : 1.1f) * S);
+        DrawRect(Color, At.X - 2.5f*S, At.Y - 2.5f*S, 5*S, 5*S);
+        DrawText(NodeNames[I], Color, At.X + 6*S, At.Y - 17*S, GEngine->GetSmallFont(), S * 1.25f);
+    }
+    // Every position the fusion returned on this pass, including those beyond the radar's 550 m overlap.
+    for (int32 I = 0; I < PassFixes.Num(); ++I)
+    {
+        FVector2D At;
+        if (!PlayerOwner->ProjectWorldLocationToScreen(PassFixes[I], At)) continue;
+        const bool bCurrent = bFresh && bNetworkLocated && I == PassFixes.Num() - 1;
+        const FLinearColor White(1, 1, 1, bCurrent ? 1.f : .6f);
+        const float R = (bCurrent ? 9 : 4) * S;
+        DrawLine(At.X - R, At.Y, At.X + R, At.Y, White, (bCurrent ? 2.4f : 1.4f) * S);
+        DrawLine(At.X, At.Y - R, At.X, At.Y + R, White, (bCurrent ? 2.4f : 1.4f) * S);
+        if (bCurrent) DrawText(TEXT("3D FIX"), White, At.X - 62*S, At.Y - 22*S, GEngine->GetSmallFont(), S * 1.4f);
+    }
+}
+
 void ABenchmarkHUD::DrawHemisphere(float Scale, bool bFresh)
 {
     if (!Drone) return;

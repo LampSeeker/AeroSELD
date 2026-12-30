@@ -21,6 +21,7 @@ py -3.13 .\_orca_workspace\04_sim_bridge\ue5_acoustic_bridge.py --fob
 | --- | --- |
 | `1` | 기지 상공의 기존 저속 웨이포인트 순환 |
 | `2` | 북동쪽 1,400 m·고도 220 m 출발. 800 m까지 28 m/s 접근, 300 m까지 지면 +45 m 추종, 기지 중심 상공 25 m까지 30 m/s 하강. 약 49초마다 반복 |
+| `3` | 기지 남쪽 상공의 고정 조감도와 1인칭을 전환. 조감도에서는 레이더가 확대되고 이동·시점 입력이 멈춘다 |
 | `R` | 우측 하단 반구 레이더를 확대하거나 기본 크기로 복귀 |
 
 레이더의 금색 SRC-01 블립과 3초 궤적은 시뮬레이션 좌표다. 1,400·1,000·600·300·100 m 링과 DIST는 기지 중심 수평거리다. 각 노드 반구의 반경은 550 m다. 에메랄드 영역은 현재 음원 고도에서 두 개 이상 반구가 겹치는 단면이다. `3D FIX (N NODES)`는 중첩에 들어온 유효한 융합 위치와 채택된 광선 수를 표시한다. 채택된 DOA는 실선, 기각된 방향은 점선이다.
@@ -30,6 +31,15 @@ py -3.13 .\_orca_workspace\04_sim_bridge\ue5_acoustic_bridge.py --fob
 ```powershell
 & .\_orca_workspace\04_sim_bridge\Start-FobBenchmark.ps1 -CaptureHemisphere
 ```
+
+README의 `docs/media/live-demo.webp`는 브릿지를 켠 상태에서 아래 명령으로 다시 만든다. 조감도로 시작해 첫 접근 비행을 게임 창 밖에서 1080p mp4로 녹화하고(`DroneSim/Saved/live-demo.mp4`), 2.5배속 1280×720·15 fps WebP로 바꾼다. 5 MB를 넘으면 화질을 낮춰 다시 인코딩한다. `imageio-ffmpeg` 패키지와 NVIDIA GPU가 필요하다.
+
+```powershell
+py -3.13 -m pip install imageio-ffmpeg
+& .\_orca_workspace\04_sim_bridge\Start-FobBenchmark.ps1 -CaptureDemoWebp
+```
+
+조감도의 흰 십자는 해당 패스에서 융합기가 반환한 모든 위치다. 레이더의 `3D FIX`는 추정 위치가 반구 중첩 안에 있을 때만 표시되므로 십자보다 적게 나타난다.
 
 런처는 현재 워크트리의 런타임 플러그인을 완성 맵 프로젝트에 설치한다. `BenchmarkMode`는 기존 West·North·East PTZ와 남동 레이더를 연결하고, 계획 파일의 7개 지점에 `SM_FOB_SensorMast`와 PTZ를 스폰한다. 지면 높이와 800~300 m 궤도의 표본 고도는 실제 Landscape 트레이스로 보정한다.
 

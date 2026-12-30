@@ -1,6 +1,7 @@
 #include "AcousticBenchmark.h"
 
 #include "Algo/BinarySearch.h"
+#include "Camera/CameraActor.h"
 #include "Camera/CameraComponent.h"
 #include "Components/AudioComponent.h"
 #include "Components/CapsuleComponent.h"
@@ -33,6 +34,11 @@ const FLinearColor Colors[] = {{.29f, .87f, 1}, {1, .74f, .28f}, {.75f, .94f, .4
 const FVector Waypoints[] = {{800,-1900,2300}, {2600,-1200,2700}, {2600,900,2400}, {500,1300,2000}};
 constexpr double FlightLeg = 14;
 constexpr double SpeedOfSoundMps = 343;
+// Keeps the 1.4 km route and all seven masts in frame, clear of terrain and of the expanded radar.
+const FVector AerialLocation(13100, 109200, 95000);
+const FRotator AerialRotation(-40.1, -94.7, 0);
+constexpr float AerialFov = 77;
+constexpr double DemoWarmup = 15;
 const TCHAR* NetworkIds[] = {TEXT("C"), TEXT("N1"), TEXT("N2"), TEXT("N3"), TEXT("N4"), TEXT("N5"), TEXT("N6")};
 
 FVector FlightPosition(double Seconds)
@@ -104,6 +110,7 @@ void ABenchmarkHUD::BeginPlay()
     if (!PlayerOwner || !PlayerOwner->IsLocalController()) return;
     FParse::Value(FCommandLine::Get(), TEXT("AeroCaptureDir="), CaptureDir);
     bHemisphereOnly = FParse::Param(FCommandLine::Get(), TEXT("AeroCaptureHemisphere"));
+    bCaptureDemo = FParse::Param(FCommandLine::Get(), TEXT("AeroCaptureDemo"));
     Started = GetWorld()->GetTimeSeconds();
     FlightStarted = Started;
     Session = FGuid::NewGuid().ToString(EGuidFormats::DigitsWithHyphensLower);
@@ -137,6 +144,7 @@ void ABenchmarkHUD::BeginPlay()
     bNetworkReady = LoadNetworkPlan();
     if (!bNetworkReady) UE_LOG(LogTemp, Error, TEXT("AeroSELD could not load the 3 km network plan"));
     StartFlight();
+    if (bCaptureDemo) SetAerial(true);
     if (Heads.Contains(nullptr) || !Radar)
     {
         Mode = TEXT("FOB ACTORS MISSING");
@@ -282,6 +290,7 @@ void ABenchmarkHUD::ApplyNetworkFrame(const FJsonObject& Frame, const FVector& S
     FVector BaselinePoint;
     bNetworkLocated = Count >= 2 && (*Network)->TryGetArrayField(TEXT("fix_cm"), Fix)
         && ReadVector(*Fix, NetworkEstimate);
+    if (bNetworkLocated && bInbound) PassFixes.Add(NetworkEstimate);
     const bool bBaseline = (*Network)->TryGetArrayField(TEXT("baseline_fix_cm"), Baseline)
         && ReadVector(*Baseline, BaselinePoint);
     if (bInbound && Observed > 0)
@@ -382,6 +391,7 @@ void ABenchmarkHUD::EndPlay(const EEndPlayReason::Type Reason)
         ISocketSubsystem::Get(PLATFORM_SOCKETSUBSYSTEM)->DestroySocket(Socket);
         Socket = nullptr;
     }
+    if (IsValid(Aerial.Get())) Aerial->Destroy();
     if (Reverb) UGameplayStatics::DeactivateReverbEffect(this, TEXT("FOB"));
     if (Drone) Drone->Destroy();
     for (const auto& Actor : NetworkHeads) if (IsValid(Actor.Get())) Actor->Destroy();
@@ -401,6 +411,7 @@ void ABenchmarkHUD::Tick(float Delta)
         bScopeExpanded = !bScopeExpanded;
         UE_LOG(LogTemp, Display, TEXT("AeroSELD hemisphere %s"), bScopeExpanded ? TEXT("expanded") : TEXT("compact"));
     }
+    if (PlayerOwner->WasInputKeyJustPressed(EKeys::Three)) SetAerial(!bAerial);
     if (Rotor && Rotor->GetAvailableAudioByteCount() < Rate * sizeof(int16))
     {
         Rotor->QueueAudio(reinterpret_cast<const uint8*>(RotorLoop.GetData()), Rate * sizeof(int16));
@@ -461,10 +472,32 @@ void ABenchmarkHUD::Tick(float Delta)
     CaptureCheck();
 }
 
+void ABenchmarkHUD::SetAerial(bool bOn)
+{
+    if (!Aerial)
+    {
+        Aerial = GetWorld()->SpawnActor<ACameraActor>(AerialLocation, AerialRotation);
+        Aerial->GetCameraComponent()->SetFieldOfView(AerialFov);
+        Aerial->GetCameraComponent()->SetConstraintAspectRatio(false);
+        auto& Look = Aerial->GetCameraComponent()->PostProcessSettings;
+        Look.bOverride_MotionBlurAmount = Look.bOverride_ColorGain = Look.bOverride_ColorOffset = true;
+        Look.MotionBlurAmount = 0;
+        // Subtract part of the haze that a kilometre of air adds, then restore brightness.
+        Look.ColorOffset = FVector4(-.034, -.030, -.026, 0);
+        Look.ColorGain = FVector4(1.6, 1.65, 1.7, 1);
+    }
+    bAerial = bScopeExpanded = bOn;
+    PlayerOwner->SetIgnoreMoveInput(bOn);
+    PlayerOwner->SetIgnoreLookInput(bOn);
+    PlayerOwner->SetViewTarget(bOn ? static_cast<AActor*>(Aerial.Get()) : PlayerOwner->GetPawn());
+    UE_LOG(LogTemp, Display, TEXT("AeroSELD aerial view %s"), bOn ? TEXT("ON") : TEXT("OFF"));
+}
+
 void ABenchmarkHUD::UpdateFlight(double Now, float Delta)
 {
     const double InboundDuration = InboundTimes.IsEmpty() ? 0 : InboundTimes.Last();
     const bool bWantsInbound = bNetworkReady && (PlayerOwner->WasInputKeyJustPressed(EKeys::Two)
+        || (bCaptureDemo && Received >= 0 && Now - Started >= DemoWarmup)
         || (bInbound && !PlayerOwner->WasInputKeyJustPressed(EKeys::One)));
     const bool bSwitch = bWantsInbound != bInbound;
     const bool bRepeat = bInbound && Now - FlightStarted >= InboundDuration;
@@ -473,8 +506,10 @@ void ABenchmarkHUD::UpdateFlight(double Now, float Delta)
         bInbound = bWantsInbound;
         FlightStarted = bSwitch ? Now : FlightStarted + InboundDuration;
         ++FlightEpoch;
+        if (bCaptureDemo && FlightEpoch > 1) PlayerOwner->ConsoleCommand(TEXT("quit"));
         FirstFlightSeq = FMath::Max(Sent + 1, FMath::FloorToInt((Now - Started) / SampleInterval));
         ScopeTrail.Reset();
+        PassFixes.Reset();
         LastFrame = -100;
         bLocated = false;
         bNetworkLocated = false;
@@ -678,7 +713,9 @@ void ABenchmarkHUD::DrawHUD()
     if (!Canvas || !PlayerOwner) return;
     const float Scale = FMath::Clamp(Canvas->ClipX / 1280.f, .55f, 1.8f);
     const bool bFresh = GetWorld()->GetTimeSeconds() - LastFrame < (bNetworkReady ? 2.0 : 1.25);
-    DrawCompass(Scale, bFresh);
+    // The compass would cover the far end of the route.
+    if (bAerial) DrawAerialNodes(Scale, bFresh);
+    else DrawCompass(Scale, bFresh);
     DrawSource(Scale);
     DrawHemisphere(Scale, bFresh);
 }
@@ -729,7 +766,7 @@ void ABenchmarkHUD::DrawSource(float S)
     FVector2D Pixel;
     if (!PlayerOwner->ProjectWorldLocationToScreen(Position, Pixel) || Pixel.X < 0 || Pixel.Y < 0
         || Pixel.X >= Canvas->ClipX || Pixel.Y >= Canvas->ClipY) return;
-    if (Pixel.Y < 144 * S) return;
+    if (!bAerial && Pixel.Y < 144 * S) return;
     FVector Eye;
     FRotator Look;
     PlayerOwner->GetPlayerViewPoint(Eye, Look);
@@ -742,6 +779,20 @@ void ABenchmarkHUD::DrawSource(float S)
         DrawLine(Pixel.X + Sign*11*S, Pixel.Y, Pixel.X + Sign*23*S, Pixel.Y, Amber, S);
         DrawLine(Pixel.X, Pixel.Y + Sign*11*S, Pixel.X, Pixel.Y + Sign*23*S, Amber, S);
     }
+    if (bAerial)
+    {
+        // The airframe is under a pixel from here, so show a dot and the same 3 s trail as the radar.
+        for (int32 I = 1; I < ScopeTrail.Num(); ++I)
+        {
+            FVector2D From, To;
+            if (!PlayerOwner->ProjectWorldLocationToScreen(ScopeTrail[I - 1].Position, From)
+                || !PlayerOwner->ProjectWorldLocationToScreen(ScopeTrail[I].Position, To)) continue;
+            FLinearColor Tail = Amber;
+            Tail.A = float(I) / ScopeTrail.Num();
+            DrawLine(From.X, From.Y, To.X, To.Y, Tail, 2*S);
+        }
+        DrawRect(Amber, Pixel.X - 3*S, Pixel.Y - 3*S, 6*S, 6*S);
+    }
     float X = FMath::Clamp(float(Pixel.X + 24*S), 8*S, Canvas->ClipX - 245*S);
     const float Y = FMath::Min(float(Pixel.Y + 20*S), Canvas->ClipY - 58*S);
     const FBox2D Scope = HemisphereBounds(S);
@@ -751,7 +802,9 @@ void ABenchmarkHUD::DrawSource(float S)
     const TCHAR* Label = Mode == TEXT("RECORDED") || Mode == TEXT("REPLAY ENDED")
         ? TEXT("SRC-01   /   SIM FLIGHT") : TEXT("SRC-01   /   GROUND TRUTH");
     DrawText(Label, Amber, X + 9*S, Y + 5*S, GEngine->GetSmallFont(), S*1.15f);
-    DrawText(FString::Printf(TEXT("AZ %05.1f   EL %+.1f   DIST %.1f m"), Az, Direction.Pitch, Offset.Size()/100),
+    // Bearings from the aerial camera mean nothing; show the same base-centred distance as the radar.
+    DrawText(bAerial ? FString::Printf(TEXT("DIST %.0f m   ALT %.0f m"), Position.Size2D()/100, Position.Z/100)
+             : FString::Printf(TEXT("AZ %05.1f   EL %+.1f   DIST %.1f m"), Az, Direction.Pitch, Offset.Size()/100),
              FLinearColor::White, X + 9*S, Y + 24*S, GEngine->GetSmallFont(), S*1.15f);
 }
 

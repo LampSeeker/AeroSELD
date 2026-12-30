@@ -8,9 +8,9 @@ UE 5.8 산악 환경 · 8채널 MaskSrp · RANSAC / 가중 최소제곱 · 실�
 
 [프로젝트 개요](#프로젝트-개요) · [시스템 아키텍처](#시스템-아키텍처) · [벤치마크](#벤치마크) · [빠른 시작](#빠른-시작)
 
-<img src="docs/media/doa_multi_hemisphere.png" alt="산악 FOB의 1인칭 화면과 7노드 레이더. 두 개 이상 반구가 겹치는 영역에서 4개 노드로 드론의 3D 위치를 추정한 장면" width="960" />
+<img src="docs/media/live-demo.webp" alt="기지 남쪽 상공에서 내려다본 조감도. 드론이 북동쪽 1.4 km 밖에서 기지로 날아오고, 우측 하단 7노드 레이더가 방향 광선과 중첩 구역을 표시한다" width="960" />
 
-<sub>1.4 km 접근 시험 중 우측 하단 레이더가 <b>3D FIX (4 NODES)</b>를 표시한 실제 실행 화면</sub>
+<sub>기지 남쪽 상공에서 본 1.4 km 접근 비행 한 번, 2.5배속 실제 실행 화면입니다.<br />노란 점은 드론의 실제 위치, <b>흰 십자는 소리로 추정한 3D 위치</b>(이 비행에서 38번 중 12번 성공), C·N1–N6의 짧은 선은 PTZ 헤드가 보는 방향입니다.<br />레이더의 에메랄드 영역은 반구가 둘 이상 겹치는 구역이며, 추정 위치가 그 안에 들면 <b>NO 3D FIX</b>가 <b>3D FIX</b>로 바뀝니다.</sub>
 
 </div>
 
@@ -81,6 +81,12 @@ PCG 가문비의 불필요한 애니메이션 업데이트를 줄여 게임 스�
 
 장거리에서 두 방식이 **동시에 유효한 한 프레임**은 **209.8 m → 29.2 m**, **86.1% 감소**였습니다. 근거리의 동시 유효 한 프레임에서는 7노드 오차가 더 컸습니다. 이 결과는 합성 반사 시뮬레이션의 관측값입니다. [거리별 위치 추정 보고서](_orca_workspace/04_sim_bridge/doa_network_report.md)
 
+<div align="center">
+<img src="docs/media/doa_multi_hemisphere.png" alt="1인칭 화면과 7노드 레이더. 두 개 이상 반구가 겹치는 영역에서 4개 노드로 드론의 3D 위치를 추정한 장면" width="960" />
+
+<sub>같은 접근 비행의 1인칭 화면. 레이더가 <b>3D FIX (4 NODES)</b>를 표시한 순간</sub>
+</div>
+
 ## 빠른 시작
 
 **Windows**, **UE 5.8**, **Visual Studio C++ 빌드 도구와 Windows SDK**, **Python 3.13**, **Git LFS**가 필요합니다. 처음 체크아웃했다면 `git lfs pull`로 맵과 에셋을 받고 [외부 에셋 준비](docs/unreal-assets.md)를 완료하세요.
@@ -102,8 +108,9 @@ py -3.13 .\_orca_workspace\04_sim_bridge\ue5_acoustic_bridge.py --fob
 | --- | --- |
 | `1` | 저속 웨이포인트 순환 |
 | `2` | 1.4 km 접근 비행 반복 |
+| `3` | 조감도와 1인칭 전환. 조감도에서는 레이더가 자동으로 확대됨 |
 | `R` | 반구 레이더 크기 전환 |
 | `V` | 메인 화면의 기존 3노드 시선 표시 전환 |
 | `WASD` / 마우스 / `Space` | 이동 / 시점 / 점프 |
 
-브릿지는 `127.0.0.1:50050`에서 UDP로 통신합니다. `-CaptureHemisphere`를 붙여 실행하면 중첩 구역의 첫 유효 3D FIX를 캡처합니다. [상세 실행 안내](_orca_workspace/04_sim_bridge/FOB_BENCHMARK.md)
+브릿지는 `127.0.0.1:50050`에서 UDP로 통신합니다. `-CaptureHemisphere`를 붙여 실행하면 중첩 구역의 첫 유효 3D FIX를 캡처합니다. `-CaptureDemoWebp`는 접근 비행 한 번을 녹화해 맨 위의 애니메이션을 다시 만듭니다. [상세 실행 안내](_orca_workspace/04_sim_bridge/FOB_BENCHMARK.md)
