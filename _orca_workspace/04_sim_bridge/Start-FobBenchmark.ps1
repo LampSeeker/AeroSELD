@@ -9,6 +9,9 @@ param(
 $ErrorActionPreference = 'Stop'
 $NetworkPlan = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot 'network_plan.json')).Path
 $Project = (Resolve-Path -LiteralPath $Project).Path
+if (($Capture -or $CaptureHemisphere -or $CaptureDemoWebp) -and -not (Test-Path -LiteralPath (Join-Path (Split-Path $Project) 'Content/Megaplant_Library'))) {
+    throw 'Missing local forest assets (Content/Megaplant_Library). Pass -Project to a populated DroneSim or link packs per docs/unreal-assets.md.'
+}
 $Source = (Resolve-Path (Join-Path $PSScriptRoot '../../DroneSim/Plugins/AeroAcoustics')).Path
 $Destination = Join-Path (Split-Path $Project) 'Plugins/AeroAcoustics'
 if ($Source -ne $Destination) {
