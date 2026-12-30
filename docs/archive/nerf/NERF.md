@@ -4,11 +4,11 @@ CPU에서도 실행 가능한 소형 신경 방사장 PoC. 방향 의존 색상�
 
 ## Windows PowerShell
 
-Python 3.11 권장.
+Python 3.11 권장. 아래 명령은 이 폴더(`docs/archive/nerf/`)에서 실행한다.
 
 ```powershell
 python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe -m pip install -r ..\..\..\requirements.txt
 .\.venv\Scripts\python.exe lab.py --steps 800 --out output
 .\.venv\Scripts\python.exe -m unittest -v
 ```
