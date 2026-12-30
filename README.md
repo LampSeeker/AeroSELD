@@ -33,14 +33,14 @@ UE 5.8 산악 환경 · 8채널 MaskSrp · RANSAC / 가중 최소제곱 · 실�
 ## 시스템 아키텍처
 
 ```mermaid
-flowchart LR
-    T["3 km 지형 높이 격자"] --> P["7노드 배치 (GDOP, 지형 시야)"]
-    P --> U["UE 5.8 (드론, 센서, 지형)"]
-    U -->|"장면 UDP (5 Hz)"| A["노드별 8채널 합성 (TDOA, 1차 반사)"]
-    A --> M["MaskSrp 방향 추정 (seld)"]
-    M --> F["중앙 융합 (RANSAC, WLS)"]
+flowchart TD
+    T["3 km 지형 높이 격자"] --> P["7노드 배치<br/>(GDOP, 지형 시야)"]
+    P --> U["UE 5.8<br/>(드론, 센서, 지형)"]
+    U -->|"장면 UDP (5 Hz)"| A["노드별 8채널 합성<br/>(TDOA, 1차 반사)"]
+    A --> M["MaskSrp 방향 추정<br/>(seld)"]
+    M --> F["중앙 융합<br/>(RANSAC, WLS)"]
     M --> B["기존 3노드 기준선"]
-    F -->|"추정 위치와 채택 광선 (UDP)"| H["UE HUD (다중 반구, PTZ)"]
+    F -->|"추정 위치와 채택 광선 (UDP)"| H["UE HUD<br/>(다중 반구, PTZ)"]
     F --> E["동일 프레임 3D 오차 비교"]
     B --> E
 ```
