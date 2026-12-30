@@ -34,7 +34,7 @@ if ($CaptureDemoWebp) {
     Remove-Item -LiteralPath $Log, $Movie -ErrorAction Ignore
     # Record at 1080p and shrink to 720p so the radar text stays sharp.
     $Launch = $Launch -replace '^-ResX=.*', '-ResX=1920' -replace '^-ResY=.*', '-ResY=1080'
-    $Launch += '-AeroCaptureDemo', '-ForceRes', ('-AbsLog="{0}"' -f $Log)
+    $Launch += '-AeroCaptureDemo', '-AeroDemoCycle', '-ForceRes', ('-AbsLog="{0}"' -f $Log)
     $Game = Start-Process (Join-Path $Engine 'Engine/Binaries/Win64/UnrealEditor.exe') -ArgumentList $Launch -PassThru
     Write-Host 'Recording starts about 15 s after the map opens, once the bridge (--fob) answers.'
     while (-not ($Start = Select-String -LiteralPath $Log -Pattern 'flight mode=2 pass=1 duration=([\d.]+)' -ErrorAction Ignore)) {

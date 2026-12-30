@@ -22,6 +22,10 @@ py -3.13 .\_orca_workspace\04_sim_bridge\ue5_acoustic_bridge.py --fob
 | `1` | 기지 상공의 기존 저속 웨이포인트 순환 |
 | `2` | 북동쪽 1,400 m·고도 220 m 출발. 800 m까지 28 m/s 접근, 300 m까지 지면 +45 m 추종, 기지 중심 상공 25 m까지 30 m/s 하강. 약 49초마다 반복 |
 | `3` | 기지 남쪽 상공의 고정 조감도와 1인칭을 전환. 조감도에서는 레이더가 확대되고 이동·시점 입력이 멈춘다 |
+| `F1` | 현재 음원을 `Quadcopter_Small`(`180~380 Hz` BPF + 고주파 배음, HUD: `QUAD-UAV`)로 즉시 전환 |
+| `F2` | 현재 음원을 `FixedWing_UAV`(`90~160 Hz` 연속 엔진음 + 도플러 편이, HUD: `FIXED-UAV`)로 즉시 전환 |
+| `F3` | 현재 음원을 `Helicopter_Heavy`(`20~35 Hz` 저주파 블레이드 슬랩 변조, HUD: `HEAVY-HELI`)로 즉시 전환 |
+| `F4` | 비표적 간섭음 `Ambient_Clutter`(산악 돌풍 + 고주파 새소리 처프, HUD: `[CLUTTER] REJECTED` 오경보 차단 테스트)로 즉시 전환 |
 | `R` | 우측 하단 반구 레이더를 확대하거나 기본 크기로 복귀 |
 
 레이더의 금색 SRC-01 블립과 3초 궤적은 시뮬레이션 좌표다. 1,400·1,000·600·300·100 m 링과 DIST는 기지 중심 수평거리다. 각 노드 반구의 반경은 550 m다. 에메랄드 영역은 현재 음원 고도에서 두 개 이상 반구가 겹치는 단면이다. `3D FIX (N NODES)`는 중첩에 들어온 유효한 융합 위치와 채택된 광선 수를 표시한다. 채택된 DOA는 실선, 기각된 방향은 점선이다.
@@ -69,7 +73,7 @@ py -3.13 .\_orca_workspace\04_sim_bridge\report_network.py .\DroneSim\Saved\Logs
 
 ## UDP v2와 실측 재생
 
-UE는 루프백 UDP 50050으로 5 Hz에 `v=2`, `type=scene`, `session`, `seq`, `sensors_cm`, `source_cm`, `ground_z_cm`를 송신한다. 브릿지는 약 2.05초의 오디오를 모은 뒤 CPU에서 최대 약 1.67 Hz로 `type=doa`를 반환한다. `bearings`는 West, North, East 각 항목의 `azimuth_deg`, `elevation_deg`, `confidence` 또는 null을 담는다. `mode`는 DIRECT, REFLECTION, RECORDED, REPLAY ENDED 중 하나다. 반사 패킷의 `reflection_delay_ms`는 West, North, East 순의 직달음 대비 추가 지연이다. `--fob`을 생략하면 기존 [v1 규격](bridge_protocol.md)을 사용한다.
+UE는 루프백 UDP 50050으로 5 Hz에 `v=2`, `type=scene`, `session`, `seq`, `flight_epoch`, `source_class`, `sensors_cm`, `source_cm`, `ground_z_cm`(`network_cm` 포함)를 송신한다. 브릿지는 `seld/aeroseld_conformer.py`(`seld/weights/aeroseld_conformer.pt`, Depthwise Separable Conformer + Multi-ACCDOA)로 10개 어레이(7노드 분산 + 3노드 기준선)를 약 `1.67 Hz` 주기(`1.28 s` 시간창)로 동시 추론해 `type=doa`를 반환한다. 응답에는 `predicted_class`, `class_confidence`, `is_clutter`가 추가되며, 다수 노드가 `Ambient_Clutter`로 판별하면 `is_clutter=true`로 삼각측량을 차단(`CLUTTER REJECTED`)하고 유효 비행체 노드만으로 RANSAC + WLS 3D 위치를 산출한다. 상세 AI 식별·SNR 벤치마크는 [AI SELD 벤치마크](../../docs/ai-seld-benchmark.md)에 정리되어 있다. `--fob`을 생략하면 기존 [v1 규격](bridge_protocol.md)을 사용한다.
 
 장면에 `network_cm`이 있으면 7배열과 기존 기준선 3배열을 같은 신호로 최대 약 0.83 Hz에서 추론한다. 응답의 `network`에 양·음 고각의 `bearings`, `fix_cm`, `inliers`, `baseline_fix_cm`을 보낸다. 7배열은 RANSAC으로 이상치를 제외한 뒤 신뢰도와 거리를 가중해 위치를 푼다. 기존 3배열은 6 m RMS 잔차 기준을 사용한다. 7배열 화면의 응답 유효 시간은 2초다. 실측 NPZ 재생은 기존 3배열 경로를 사용한다.
 

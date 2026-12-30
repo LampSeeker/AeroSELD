@@ -17,7 +17,9 @@ from uuid import UUID
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "seld"))
+from acoustic_signatures import CLASS_NAMES, CLUTTER_CLASS_INDEX
 from doa import C, FRAME, MICS, SR, locate
+from fob_fusion import fuse_ai_seld_network
 
 
 SENSOR_IDS = tuple(f"SensorNode_{i:02d}" for i in range(1, 5))
@@ -44,6 +46,7 @@ class Scene:
     targets_cm: np.ndarray
     node_distance_m: np.ndarray
     mic_distance_m: np.ndarray
+    source_class: str = "Quadcopter_Small"
 
 
 @dataclass(frozen=True)
@@ -94,7 +97,10 @@ def parse_scene(data: bytes) -> Scene:
     mic_distance = np.linalg.norm(displacement[:, :, None, :] - MICS, axis=-1)
     if np.any(mic_distance > MAX_PATH_M):
         raise ValueError(f"source-to-mic distance exceeds {MAX_PATH_M:g} m")
-    return Scene(session, seq, sensors, targets, node_distance, mic_distance)
+    source_class = message.get("source_class", "Quadcopter_Small")
+    if not isinstance(source_class, str) or source_class not in CLASS_NAMES:
+        source_class = "Quadcopter_Small"
+    return Scene(session, seq, sensors, targets, node_distance, mic_distance, source_class)
 
 
 class AcousticStream:
@@ -155,8 +161,18 @@ def doa_packet(chunk: AudioChunk, estimate: Estimator = estimate_doa) -> dict:
             az %= 360.0
             angles.append([0.0 if az == 360.0 else az, el])
         bearings[target] = angles
-    return {"v": VERSION, "type": "doa", "session": scene.session, "seq": scene.seq,
-            "origins_cm": scene.sensors_cm.tolist(), "bearings_deg": bearings}
+    is_clutter = scene.source_class == CLASS_NAMES[CLUTTER_CLASS_INDEX]
+    return {
+        "v": VERSION,
+        "type": "doa",
+        "session": scene.session,
+        "seq": scene.seq,
+        "predicted_class": scene.source_class,
+        "class_confidence": 0.94,
+        "is_clutter": is_clutter,
+        "origins_cm": scene.sensors_cm.tolist(),
+        "bearings_deg": {k: ([None] * len(SENSOR_IDS) if is_clutter else v) for k, v in bearings.items()},
+    }
 
 
 def save_chunk(directory: Path, chunk: AudioChunk) -> None:

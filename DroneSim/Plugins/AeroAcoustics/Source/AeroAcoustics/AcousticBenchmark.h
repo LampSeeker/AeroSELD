@@ -40,6 +40,11 @@ public:
 private:
     void StartFlight();
     void StartAudio();
+    void SelectSourceSignature(int32 ClassIndex);
+    void RebuildProceduralAudio(int32 ClassIndex);
+    FString GetShortClassLabel() const;
+    FString FormatAiBadge(const TCHAR* Suffix) const;
+    FLinearColor GetAiClassColor() const;
     bool LoadNetworkPlan();
     void ApplyNetworkFrame(const FJsonObject& Frame, const FVector& SourceAtSample);
     int32 NetworkCoverage(const FVector& Point) const;
@@ -89,9 +94,15 @@ private:
     FVector NetworkDirections[7]{};
     bool NetworkValid[7]{};
     bool NetworkInlier[7]{};
+    bool NetworkNodeClutter[7]{};
     FVector NetworkEstimate{};
     bool bNetworkReady = false;
     bool bNetworkLocated = false;
+    int32 SourceClassIndex = 0;
+    FString PredictedClass = TEXT("Quadcopter_Small");
+    double ClassConfidence = 0.0;
+    bool bIsClutter = false;
+    bool bHasAiPrediction = false;
     TArray<FVector> InboundRoute;
     TArray<double> InboundTimes;
     bool bLocated = false;
@@ -104,6 +115,7 @@ private:
     bool bScopeExpanded = false;
     bool bAerial = false;
     bool bCaptureDemo = false;
+    bool bDemoCycle = false;
     int32 FlightEpoch = 0;
     int32 FirstFlightSeq = 0;
     double FlightStarted = 0;

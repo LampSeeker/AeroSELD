@@ -1,0 +1,243 @@
+{
+  "model": "AeroSeldConformer_MultiACCDOA_v1",
+  "parameters": 555120,
+  "window_seconds": 1.28,
+  "reflection_gain": 0.45,
+  "latency_10_arrays": {
+    "cpu": {
+      "runs": 15,
+      "batch_arrays": 10,
+      "median_ms": 33.57,
+      "min_ms": 31.5,
+      "max_ms": 40.55
+    },
+    "cuda": {
+      "runs": 15,
+      "batch_arrays": 10,
+      "median_ms": 7.73,
+      "min_ms": 6.74,
+      "max_ms": 8.9
+    }
+  },
+  "mountain_1400m_flight": {
+    "Quadcopter_Small": {
+      "hud_label": "QUAD-UAV",
+      "frames_evaluated": 81,
+      "network_class_accuracy_pct": 100.0,
+      "mean_confidence_pct": 99.96,
+      "clutter_rejected_pct": 0.0,
+      "false_3d_fixes": 0,
+      "total_fix7_count": 67,
+      "overall_fix7_median_m": 56.87,
+      "total_fix3_count": 9,
+      "overall_fix3_median_m": 15.6,
+      "bands": {
+        "1400-800m": {
+          "frames": 36,
+          "fix7_count": 34,
+          "fix7_median_m": 90.61,
+          "fix3_count": 0,
+          "fix3_median_m": null
+        },
+        "800-300m": {
+          "frames": 28,
+          "fix7_count": 16,
+          "fix7_median_m": 27.73,
+          "fix3_count": 0,
+          "fix3_median_m": null
+        },
+        "300-100m": {
+          "frames": 11,
+          "fix7_count": 11,
+          "fix7_median_m": 50.3,
+          "fix3_count": 3,
+          "fix3_median_m": 16.59
+        },
+        "100-0m": {
+          "frames": 6,
+          "fix7_count": 6,
+          "fix7_median_m": 70.57,
+          "fix3_count": 6,
+          "fix3_median_m": 14.69
+        }
+      }
+    },
+    "FixedWing_UAV": {
+      "hud_label": "FIXED-UAV",
+      "frames_evaluated": 81,
+      "network_class_accuracy_pct": 100.0,
+      "mean_confidence_pct": 99.98,
+      "clutter_rejected_pct": 0.0,
+      "false_3d_fixes": 0,
+      "total_fix7_count": 81,
+      "overall_fix7_median_m": 29.52,
+      "total_fix3_count": 30,
+      "overall_fix3_median_m": 42.92,
+      "bands": {
+        "1400-800m": {
+          "frames": 36,
+          "fix7_count": 36,
+          "fix7_median_m": 39.93,
+          "fix3_count": 8,
+          "fix3_median_m": 322.97
+        },
+        "800-300m": {
+          "frames": 28,
+          "fix7_count": 28,
+          "fix7_median_m": 18.51,
+          "fix3_count": 8,
+          "fix3_median_m": 77.32
+        },
+        "300-100m": {
+          "frames": 11,
+          "fix7_count": 11,
+          "fix7_median_m": 23.19,
+          "fix3_count": 8,
+          "fix3_median_m": 11.85
+        },
+        "100-0m": {
+          "frames": 6,
+          "fix7_count": 6,
+          "fix7_median_m": 25.22,
+          "fix3_count": 6,
+          "fix3_median_m": 12.5
+        }
+      }
+    },
+    "Helicopter_Heavy": {
+      "hud_label": "HEAVY-HELI",
+      "frames_evaluated": 81,
+      "network_class_accuracy_pct": 100.0,
+      "mean_confidence_pct": 99.95,
+      "clutter_rejected_pct": 0.0,
+      "false_3d_fixes": 0,
+      "total_fix7_count": 50,
+      "overall_fix7_median_m": 128.52,
+      "total_fix3_count": 4,
+      "overall_fix3_median_m": 171.81,
+      "bands": {
+        "1400-800m": {
+          "frames": 36,
+          "fix7_count": 27,
+          "fix7_median_m": 156.13,
+          "fix3_count": 2,
+          "fix3_median_m": 341.83
+        },
+        "800-300m": {
+          "frames": 28,
+          "fix7_count": 17,
+          "fix7_median_m": 97.3,
+          "fix3_count": 0,
+          "fix3_median_m": null
+        },
+        "300-100m": {
+          "frames": 11,
+          "fix7_count": 6,
+          "fix7_median_m": 66.72,
+          "fix3_count": 0,
+          "fix3_median_m": null
+        },
+        "100-0m": {
+          "frames": 6,
+          "fix7_count": 0,
+          "fix7_median_m": null,
+          "fix3_count": 2,
+          "fix3_median_m": 14.43
+        }
+      }
+    },
+    "Ambient_Clutter": {
+      "hud_label": "CLUTTER",
+      "frames_evaluated": 81,
+      "network_class_accuracy_pct": 100.0,
+      "mean_confidence_pct": 97.07,
+      "clutter_rejected_pct": 100.0,
+      "false_3d_fixes": 0,
+      "total_fix7_count": 0,
+      "overall_fix7_median_m": null,
+      "total_fix3_count": 0,
+      "overall_fix3_median_m": null,
+      "bands": {
+        "1400-800m": {
+          "frames": 0,
+          "fix7_count": 0,
+          "fix7_median_m": null,
+          "fix3_count": 0,
+          "fix3_median_m": null
+        },
+        "800-300m": {
+          "frames": 0,
+          "fix7_count": 0,
+          "fix7_median_m": null,
+          "fix3_count": 0,
+          "fix3_median_m": null
+        },
+        "300-100m": {
+          "frames": 0,
+          "fix7_count": 0,
+          "fix7_median_m": null,
+          "fix3_count": 0,
+          "fix3_median_m": null
+        },
+        "100-0m": {
+          "frames": 0,
+          "fix7_count": 0,
+          "fix7_median_m": null,
+          "fix3_count": 0,
+          "fix3_median_m": null
+        }
+      }
+    }
+  },
+  "snr_stress_7node": {
+    "+20dB": {
+      "network_7node_acc_pct": 100.0,
+      "clutter_rejection_pct": 100.0,
+      "aircraft_false_reject_pct": 0.0,
+      "node_doa_median_deg": 3.7,
+      "node_doa_p90_deg": 7.77
+    },
+    "+10dB": {
+      "network_7node_acc_pct": 100.0,
+      "clutter_rejection_pct": 100.0,
+      "aircraft_false_reject_pct": 0.0,
+      "node_doa_median_deg": 3.7,
+      "node_doa_p90_deg": 7.46
+    },
+    "+5dB": {
+      "network_7node_acc_pct": 100.0,
+      "clutter_rejection_pct": 100.0,
+      "aircraft_false_reject_pct": 0.0,
+      "node_doa_median_deg": 3.6,
+      "node_doa_p90_deg": 7.41
+    },
+    "+0dB": {
+      "network_7node_acc_pct": 100.0,
+      "clutter_rejection_pct": 100.0,
+      "aircraft_false_reject_pct": 0.0,
+      "node_doa_median_deg": 4.36,
+      "node_doa_p90_deg": 8.23
+    },
+    "-5dB": {
+      "network_7node_acc_pct": 100.0,
+      "clutter_rejection_pct": 100.0,
+      "aircraft_false_reject_pct": 0.0,
+      "node_doa_median_deg": 5.62,
+      "node_doa_p90_deg": 10.51
+    },
+    "-10dB": {
+      "network_7node_acc_pct": 100.0,
+      "clutter_rejection_pct": 100.0,
+      "aircraft_false_reject_pct": 0.0,
+      "node_doa_median_deg": 8.6,
+      "node_doa_p90_deg": 16.25
+    },
+    "-15dB": {
+      "network_7node_acc_pct": 53.57,
+      "clutter_rejection_pct": 100.0,
+      "aircraft_false_reject_pct": 59.05,
+      "node_doa_median_deg": 15.92,
+      "node_doa_p90_deg": 33.77
+    }
+  }
+}

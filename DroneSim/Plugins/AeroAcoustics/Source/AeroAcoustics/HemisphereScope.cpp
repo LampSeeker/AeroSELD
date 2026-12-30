@@ -72,7 +72,12 @@ void ABenchmarkHUD::DrawAerialNodes(float S, bool bFresh)
         const float R = (bCurrent ? 9 : 4) * S;
         DrawLine(At.X - R, At.Y, At.X + R, At.Y, White, (bCurrent ? 2.4f : 1.4f) * S);
         DrawLine(At.X, At.Y - R, At.X, At.Y + R, White, (bCurrent ? 2.4f : 1.4f) * S);
-        if (bCurrent) DrawText(TEXT("3D FIX"), White, At.X - 62*S, At.Y - 22*S, GEngine->GetSmallFont(), S * 1.4f);
+        if (bCurrent)
+        {
+            const FString FixBadge = FormatAiBadge(TEXT("3D FIX"));
+            DrawRect(FLinearColor(.012f, .026f, .040f, .88f), At.X - 98*S, At.Y - 30*S, 196*S, 19*S);
+            DrawText(FixBadge, GetAiClassColor(), At.X - 92*S, At.Y - 28*S, GEngine->GetSmallFont(), S * 1.18f);
+        }
     }
 }
 
@@ -114,12 +119,12 @@ void ABenchmarkHUD::DrawHemisphere(float Scale, bool bFresh)
     Line({0, 0}, {0, 301}, Border);
     Line({380, 0}, {380, 301}, Border);
     Line({0, 301}, {380, 301}, Border);
-    Label(TEXT("7-NODE RADAR"), {13, 10}, Text, 1.16f);
+    Label(TEXT("7-NODE AI SELD RADAR"), {13, 10}, Text, 1.14f);
     Label(bInbound ? TEXT("2  HIGH-SPEED INBOUND") : TEXT("1  WAYPOINT LOOP"),
           {208, 11}, SourceColor);
     Line({13, 31}, {367, 31}, Border);
-    Label(TEXT("550 m PER NODE"), {13, 39}, Subtle, .92f);
-    Label(TEXT("SOLID  INLIER     DASH  REJECTED"), {175, 39}, Subtle, .84f);
+    Label(TEXT("F1 QUAD  F2 FIXED  F3 HELI  F4 CLUTTER"), {13, 39}, GetAiClassColor(), .84f);
+    Label(TEXT("SOLID INLIER   DASH REJECT"), {233, 39}, Subtle, .82f);
 
     const FVector Source = Drone->GetActorLocation();
     const double GroundRangeM = Source.Size2D() / 100;
@@ -294,14 +299,18 @@ void ABenchmarkHUD::DrawHemisphere(float Scale, bool bFresh)
     }
     if (GroundRangeM <= RadarRadiusCm / 100 + .01)
     {
+        const FLinearColor BlipColor = (bFresh && bHasAiPrediction) ? GetAiClassColor() : SourceColor;
         const FVector2D Blip = Project(Source);
         const FVector2D GroundPoint = Project(FVector(Source.X, Source.Y, 0));
         Line(Blip, GroundPoint, FLinearColor(.47f, .36f, .22f));
         Diamond(GroundPoint, 2.5f, FLinearColor(.56f, .44f, .27f));
-        Diamond(Blip, 4.8f, SourceColor);
-        const FVector2D Tag = Blip + FVector2D(10, -22);
-        DrawRect(FLinearColor(.018f, .036f, .053f, .94f), X + Tag.X * S, Y + Tag.Y * S, 48*S, 14*S);
-        Label(TEXT("SRC-01"), Tag + FVector2D(3, 0), SourceColor, .96f);
+        Diamond(Blip, 4.8f, BlipColor);
+        const FString BlipTag = (bFresh && bHasAiPrediction) ? FormatAiBadge(TEXT("")) : FString(TEXT("[AWAITING AI]"));
+        const float TagW = 116.f;
+        FVector2D Tag(FMath::Clamp(float(Blip.X + 8.f), 10.f, 370.f - TagW),
+                      FMath::Clamp(float(Blip.Y - 22.f), 54.f, 228.f));
+        DrawRect(FLinearColor(.014f, .028f, .044f, .94f), X + Tag.X * S, Y + Tag.Y * S, TagW * S, 15 * S);
+        Label(BlipTag, Tag + FVector2D(4, 1), BlipColor, .88f);
     }
 
     Line({13, 246}, {367, 246}, Border);
@@ -309,14 +318,33 @@ void ABenchmarkHUD::DrawHemisphere(float Scale, bool bFresh)
     Label(bInbound ? FString::Printf(TEXT("ETA  %.1f s"), InboundEta) : FString(TEXT("ETA  --")),
           {144, 254}, Text, 1.05f);
     Label(FString::Printf(TEXT("DIST  %.0f m"), GroundRangeM), {254, 254}, Text, 1.05f);
-    Label(FString::Printf(TEXT("2+ COVERAGE @ %.0f m"), Source.Z / 100.), {13, 278},
-          FLinearColor(.50f, .83f, .75f), .92f);
-    FString FixStatus = TEXT("WAITING FOR NODES");
-    if (bNetworkReady)
+    Label(FString::Printf(TEXT("2+ OVLP @ %.0f m"), Source.Z / 100.), {13, 278},
+          FLinearColor(.50f, .83f, .75f), .88f);
+    FString FixStatus = TEXT("WAITING FOR AI BRIDGE");
+    FLinearColor StatusColor = Subtle;
+    if (bNetworkReady && bFresh && bHasAiPrediction)
     {
-        FixStatus = bFixInScope ? FString::Printf(TEXT("3D FIX (%d NODES)"), InlierCount)
-            : bSourceInOverlap ? FString(TEXT("NO 3D FIX")) : FString(TEXT("OUTSIDE OVERLAP"));
+        if (bIsClutter)
+        {
+            FixStatus = FormatAiBadge(TEXT("REJECTED"));
+            StatusColor = GetAiClassColor();
+        }
+        else if (bFixInScope)
+        {
+            FixStatus = FString::Printf(TEXT("%s 3D FIX (%dN)"), *FormatAiBadge(TEXT("")), InlierCount);
+            StatusColor = GetAiClassColor();
+        }
+        else if (bNetworkLocated)
+        {
+            FixStatus = FormatAiBadge(TEXT("3D FIX"));
+            StatusColor = GetAiClassColor();
+        }
+        else
+        {
+            FixStatus = FormatAiBadge(bSourceInOverlap ? TEXT("NO 3D FIX") : TEXT("DOA TRACK"));
+            StatusColor = Subtle;
+        }
     }
-    Label(FixStatus, {159, 278}, bFixInScope ? FixColor : Subtle);
-    Label(bScopeExpanded ? TEXT("[R] SHRINK") : TEXT("[R] EXPAND"), {286, 278}, Subtle);
+    Label(FixStatus, {118, 278}, StatusColor, .90f);
+    Label(bScopeExpanded ? TEXT("[R] MIN") : TEXT("[R] MAX"), {318, 278}, Subtle, .88f);
 }

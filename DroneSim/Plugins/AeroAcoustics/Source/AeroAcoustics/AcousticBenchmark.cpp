@@ -40,6 +40,18 @@ const FRotator AerialRotation(-40.1, -94.7, 0);
 constexpr float AerialFov = 77;
 constexpr double DemoWarmup = 15;
 const TCHAR* NetworkIds[] = {TEXT("C"), TEXT("N1"), TEXT("N2"), TEXT("N3"), TEXT("N4"), TEXT("N5"), TEXT("N6")};
+const TCHAR* SourceClassIds[] = {
+    TEXT("Quadcopter_Small"),
+    TEXT("FixedWing_UAV"),
+    TEXT("Helicopter_Heavy"),
+    TEXT("Ambient_Clutter")
+};
+const TCHAR* SourceKeyHints[] = {
+    TEXT("[F1] QUAD"),
+    TEXT("[F2] FIXED"),
+    TEXT("[F3] HELI"),
+    TEXT("[F4] CLUTTER")
+};
 
 FVector FlightPosition(double Seconds)
 {
@@ -111,6 +123,7 @@ void ABenchmarkHUD::BeginPlay()
     FParse::Value(FCommandLine::Get(), TEXT("AeroCaptureDir="), CaptureDir);
     bHemisphereOnly = FParse::Param(FCommandLine::Get(), TEXT("AeroCaptureHemisphere"));
     bCaptureDemo = FParse::Param(FCommandLine::Get(), TEXT("AeroCaptureDemo"));
+    bDemoCycle = FParse::Param(FCommandLine::Get(), TEXT("AeroDemoCycle"));
     Started = GetWorld()->GetTimeSeconds();
     FlightStarted = Started;
     Session = FGuid::NewGuid().ToString(EGuidFormats::DigitsWithHyphensLower);
@@ -259,11 +272,24 @@ int32 ABenchmarkHUD::NetworkCoverage(const FVector& Point) const
 void ABenchmarkHUD::ApplyNetworkFrame(const FJsonObject& Frame, const FVector& SourceAtSample)
 {
     bNetworkLocated = false;
-    for (int32 I = 0; I < 7; ++I) NetworkValid[I] = NetworkInlier[I] = false;
+    for (int32 I = 0; I < 7; ++I) NetworkValid[I] = NetworkInlier[I] = NetworkNodeClutter[I] = false;
     const TSharedPtr<FJsonObject>* Network = nullptr;
     const TSharedPtr<FJsonObject>* Bearings = nullptr;
     if (!bNetworkReady || !Frame.TryGetObjectField(TEXT("network"), Network)
         || !(*Network)->TryGetObjectField(TEXT("bearings"), Bearings)) return;
+
+    FString NetClass;
+    double NetConf = 0.0;
+    bool bNetClutter = false;
+    if ((*Network)->TryGetStringField(TEXT("predicted_class"), NetClass) && !NetClass.IsEmpty())
+    {
+        PredictedClass = NetClass;
+        if ((*Network)->TryGetNumberField(TEXT("class_confidence"), NetConf) && FMath::IsFinite(NetConf))
+            ClassConfidence = FMath::Clamp(NetConf, 0.0, 1.0);
+        if ((*Network)->TryGetBoolField(TEXT("is_clutter"), bNetClutter))
+            bIsClutter = bNetClutter;
+        bHasAiPrediction = true;
+    }
 
     const TArray<TSharedPtr<FJsonValue>>* Inliers = nullptr;
     (*Network)->TryGetArrayField(TEXT("inliers"), Inliers);
@@ -278,8 +304,11 @@ void ABenchmarkHUD::ApplyNetworkFrame(const FJsonObject& Frame, const FVector& S
             && (*Bearing)->TryGetNumberField(TEXT("elevation_deg"), EL) && FMath::Abs(EL) <= 90;
         if (!NetworkValid[I]) continue;
         ++Observed;
+        bool bNodeClutter = false;
+        if ((*Bearing)->TryGetBoolField(TEXT("is_clutter"), bNodeClutter))
+            NetworkNodeClutter[I] = bNodeClutter;
         NetworkDirections[I] = FRotator(EL, -AZ, 0).Vector();
-        NetworkInlier[I] = Inliers && Inliers->ContainsByPredicate([I](const auto& Value)
+        NetworkInlier[I] = !bIsClutter && Inliers && Inliers->ContainsByPredicate([I](const auto& Value)
         {
             return Value->AsString() == NetworkIds[I];
         });
@@ -288,17 +317,21 @@ void ABenchmarkHUD::ApplyNetworkFrame(const FJsonObject& Frame, const FVector& S
     const TArray<TSharedPtr<FJsonValue>>* Fix = nullptr;
     const TArray<TSharedPtr<FJsonValue>>* Baseline = nullptr;
     FVector BaselinePoint;
-    bNetworkLocated = Count >= 2 && (*Network)->TryGetArrayField(TEXT("fix_cm"), Fix)
+    bNetworkLocated = !bIsClutter && Count >= 2 && (*Network)->TryGetArrayField(TEXT("fix_cm"), Fix)
         && ReadVector(*Fix, NetworkEstimate);
     if (bNetworkLocated && bInbound) PassFixes.Add(NetworkEstimate);
-    const bool bBaseline = (*Network)->TryGetArrayField(TEXT("baseline_fix_cm"), Baseline)
+    const bool bBaseline = !bIsClutter && (*Network)->TryGetArrayField(TEXT("baseline_fix_cm"), Baseline)
         && ReadVector(*Baseline, BaselinePoint);
     if (bInbound && Observed > 0)
+    {
         UE_LOG(LogTemp, Display, TEXT("AeroSELD compare pass=%d seq=%d dist_m=%.3f err7_m=%.3f err3_m=%.3f nodes=%d overlap=%d"),
             FlightEpoch, Received, SourceAtSample.Size2D()/100,
             bNetworkLocated ? FVector::Dist(NetworkEstimate, SourceAtSample)/100 : -1,
             bBaseline ? FVector::Dist(BaselinePoint, SourceAtSample)/100 : -1,
             Count, NetworkCoverage(SourceAtSample));
+        UE_LOG(LogTemp, Display, TEXT("AeroSELD ai pass=%d seq=%d truth=%s pred=%s conf=%.3f clutter=%d"),
+            FlightEpoch, Received, SourceClassIds[SourceClassIndex], *PredictedClass, ClassConfidence, bIsClutter ? 1 : 0);
+    }
 }
 
 void ABenchmarkHUD::StartFlight()
@@ -320,6 +353,123 @@ void ABenchmarkHUD::StartFlight()
     StartAudio();
 }
 
+void ABenchmarkHUD::RebuildProceduralAudio(int32 ClassIndex)
+{
+    const int32 LoopSamples = Rate * 2;
+    RotorLoop.SetNum(LoopSamples);
+    double LpState = 0.0;
+    double PrevWhite = 0.0;
+    for (int32 Sample = 0; Sample < LoopSamples; ++Sample)
+    {
+        const double T = double(Sample) / Rate;
+        const double White = Noise.FRandRange(-1.f, 1.f);
+        const double HfHiss = White - PrevWhite;
+        PrevWhite = White;
+        double Amplitude = 0.0;
+
+        if (ClassIndex == 0) // Quadcopter_Small: ~248 Hz BPF + HF harmonic comb
+        {
+            const double Detunes[4] = {240.0, 246.0, 251.0, 256.5};
+            for (int32 R = 0; R < 4; ++R)
+            {
+                for (int32 H = 1; H <= 20 && Detunes[R] * H < 7200.0; ++H)
+                {
+                    Amplitude += 0.24 * FMath::Sin(2.0 * PI * Detunes[R] * H * T + 0.35 * H + R) / FMath::Pow(double(H), 0.65);
+                }
+            }
+            Amplitude += 0.18 * HfHiss;
+        }
+        else if (ClassIndex == 1) // FixedWing_UAV: ~124 Hz continuous piston-prop engine
+        {
+            LpState = 0.14 * White + 0.86 * LpState;
+            Amplitude += 0.38 * FMath::Sin(2.0 * PI * 62.0 * T);
+            for (int32 H = 1; H <= 14; ++H)
+            {
+                Amplitude += FMath::Sin(2.0 * PI * 124.0 * H * T + 0.5 * H) / FMath::Pow(double(H), 1.20);
+            }
+            Amplitude += 0.65 * LpState;
+        }
+        else if (ClassIndex == 2) // Helicopter_Heavy: 27 Hz strong blade-slap modulation
+        {
+            LpState = 0.18 * White + 0.82 * LpState;
+            const double SlapPhi = 2.0 * PI * 27.0 * T;
+            double Thump = 0.0;
+            for (int32 H = 1; H <= 18; ++H)
+            {
+                Thump += FMath::Exp(-0.14 * (H - 1)) * FMath::Cos(H * SlapPhi + 0.18 * H);
+            }
+            const double Env = 0.20 + 0.80 * FMath::Pow(FMath::Clamp(0.5 + 0.5 * FMath::Cos(SlapPhi), 0.0, 1.0), 3.4);
+            const double Tail = 0.28 * FMath::Sin(2.0 * PI * 119.0 * T) + 0.14 * FMath::Sin(2.0 * PI * 238.0 * T);
+            Amplitude = 0.45 * Thump + 1.55 * Env * LpState + Tail;
+        }
+        else // Ambient_Clutter: mountain wind gust + HF FM bird chirps
+        {
+            LpState = 0.045 * White + 0.955 * LpState;
+            const double Gust = 0.58 + 0.42 * FMath::Sin(2.0 * PI * 0.5 * T + 0.4);
+            double Chirps = 0.0;
+            const double TMod = FMath::Fmod(T, 1.0);
+            const double Centers[3] = {0.18, 0.44, 0.76};
+            const double Bases[3] = {3400.0, 4900.0, 4100.0};
+            const double Sweeps[3] = {1400.0, -1350.0, 1250.0};
+            for (int32 C = 0; C < 3; ++C)
+            {
+                const double Tau = (TMod - Centers[C]) / 0.036;
+                if (FMath::Abs(Tau) < 3.1)
+                {
+                    const double Env = FMath::Exp(-0.5 * Tau * Tau);
+                    const double Phi = 2.0 * PI * (Bases[C] * (TMod - Centers[C]) + Sweeps[C] * 0.06 * FMath::Loge(FMath::Cosh(0.6 * Tau)));
+                    Chirps += Env * FMath::Sin(Phi);
+                }
+            }
+            Amplitude = Gust * (3.2 * LpState + 0.24 * HfHiss) + 1.25 * Chirps;
+        }
+        RotorLoop[Sample] = int16(FMath::Clamp(Amplitude * 7800.0, -32000.0, 32000.0));
+    }
+}
+
+void ABenchmarkHUD::SelectSourceSignature(int32 ClassIndex)
+{
+    ClassIndex = FMath::Clamp(ClassIndex, 0, 3);
+    if (SourceClassIndex == ClassIndex && RotorLoop.Num() > 0) return;
+    SourceClassIndex = ClassIndex;
+    RebuildProceduralAudio(SourceClassIndex);
+    if (Rotor)
+    {
+        Rotor->ResetAudio();
+        Rotor->QueueAudio(reinterpret_cast<const uint8*>(RotorLoop.GetData()), RotorLoop.Num() * sizeof(int16));
+    }
+    UE_LOG(LogTemp, Display, TEXT("AeroSELD signature switched to %s (%s)"),
+        SourceClassIds[SourceClassIndex], SourceKeyHints[SourceClassIndex]);
+}
+
+FString ABenchmarkHUD::GetShortClassLabel() const
+{
+    if (bIsClutter || PredictedClass == TEXT("Ambient_Clutter")) return TEXT("CLUTTER");
+    if (PredictedClass == TEXT("FixedWing_UAV")) return TEXT("FIXED-UAV");
+    if (PredictedClass == TEXT("Helicopter_Heavy")) return TEXT("HEAVY-HELI");
+    return TEXT("QUAD-UAV");
+}
+
+FLinearColor ABenchmarkHUD::GetAiClassColor() const
+{
+    if (!bHasAiPrediction) return FLinearColor(1.f, .81f, .43f);
+    if (bIsClutter || PredictedClass == TEXT("Ambient_Clutter")) return FLinearColor(1.f, .38f, .36f);
+    if (PredictedClass == TEXT("FixedWing_UAV")) return FLinearColor(.38f, .88f, 1.f);
+    if (PredictedClass == TEXT("Helicopter_Heavy")) return FLinearColor(1.f, .74f, .30f);
+    return FLinearColor(.36f, .96f, .76f);
+}
+
+FString ABenchmarkHUD::FormatAiBadge(const TCHAR* Suffix) const
+{
+    if (!bHasAiPrediction)
+    {
+        return FString::Printf(TEXT("[%s] SYNCHRONIZING"), SourceKeyHints[SourceClassIndex]);
+    }
+    const int32 Pct = FMath::Clamp(FMath::RoundToInt(ClassConfidence * 100.0), 0, 100);
+    const FString Core = FString::Printf(TEXT("[%s | %d%%]"), *GetShortClassLabel(), Pct);
+    return (Suffix && *Suffix) ? FString::Printf(TEXT("%s %s"), *Core, Suffix) : Core;
+}
+
 void ABenchmarkHUD::StartAudio()
 {
     Rotor = NewObject<USoundWaveProcedural>(Drone);
@@ -327,16 +477,7 @@ void ABenchmarkHUD::StartAudio()
     Rotor->NumChannels = 1;
     Rotor->Duration = INDEFINITELY_LOOPING_DURATION;
     Rotor->VirtualizationMode = EVirtualizationMode::PlayWhenSilent;
-    RotorLoop.SetNum(Rate);
-    for (int32 Sample = 0; Sample < Rate; ++Sample)
-    {
-        double Amplitude = .23 * Noise.FRandRange(-1, 1);
-        for (int32 Harmonic = 1; Harmonic <= 22; ++Harmonic)
-        {
-            Amplitude += FMath::Sin(2 * PI * 137 * Harmonic * Sample / Rate + .4 * Harmonic) / Harmonic;
-        }
-        RotorLoop[Sample] = int16(FMath::Clamp(Amplitude * 8500., -32000., 32000.));
-    }
+    RebuildProceduralAudio(SourceClassIndex);
     Audio = NewObject<UAudioComponent>(Drone);
     Drone->AddInstanceComponent(Audio);
     Audio->SetupAttachment(Drone->GetRootComponent());
@@ -373,7 +514,7 @@ void ABenchmarkHUD::StartAudio()
     Settings.ReverbWetLevelMax = .45f;
     Audio->SetSound(Rotor);
     Audio->RegisterComponent();
-    Rotor->QueueAudio(reinterpret_cast<const uint8*>(RotorLoop.GetData()), Rate * sizeof(int16));
+    Rotor->QueueAudio(reinterpret_cast<const uint8*>(RotorLoop.GetData()), RotorLoop.Num() * sizeof(int16));
     Audio->Play();
 
     Reverb = NewObject<UReverbEffect>(this);
@@ -406,15 +547,19 @@ void ABenchmarkHUD::Tick(float Delta)
     const double Now = GetWorld()->GetTimeSeconds();
     const double Time = Now - Started;
     UpdateFlight(Now, Delta);
+    if (PlayerOwner->WasInputKeyJustPressed(EKeys::F1)) SelectSourceSignature(0);
+    if (PlayerOwner->WasInputKeyJustPressed(EKeys::F2)) SelectSourceSignature(1);
+    if (PlayerOwner->WasInputKeyJustPressed(EKeys::F3)) SelectSourceSignature(2);
+    if (PlayerOwner->WasInputKeyJustPressed(EKeys::F4)) SelectSourceSignature(3);
     if (PlayerOwner->WasInputKeyJustPressed(EKeys::R))
     {
         bScopeExpanded = !bScopeExpanded;
         UE_LOG(LogTemp, Display, TEXT("AeroSELD hemisphere %s"), bScopeExpanded ? TEXT("expanded") : TEXT("compact"));
     }
     if (PlayerOwner->WasInputKeyJustPressed(EKeys::Three)) SetAerial(!bAerial);
-    if (Rotor && Rotor->GetAvailableAudioByteCount() < Rate * sizeof(int16))
+    if (Rotor && Rotor->GetAvailableAudioByteCount() < RotorLoop.Num() * sizeof(int16))
     {
-        Rotor->QueueAudio(reinterpret_cast<const uint8*>(RotorLoop.GetData()), Rate * sizeof(int16));
+        Rotor->QueueAudio(reinterpret_cast<const uint8*>(RotorLoop.GetData()), RotorLoop.Num() * sizeof(int16));
     }
     if (Reverb && PlayerOwner->PlayerCameraManager && Now >= NextReverb)
     {
@@ -518,6 +663,11 @@ void ABenchmarkHUD::UpdateFlight(double Now, float Delta)
     }
 
     const double Elapsed = Now - FlightStarted;
+    if (bDemoCycle && bInbound)
+    {
+        const int32 DesiredClass = Elapsed < 16.0 ? 0 : (Elapsed < 27.0 ? 1 : (Elapsed < 34.0 ? 3 : 2));
+        if (DesiredClass != SourceClassIndex) SelectSourceSignature(DesiredClass);
+    }
     FVector Position, Velocity;
     if (bInbound)
     {
@@ -567,6 +717,7 @@ void ABenchmarkHUD::SendScene(int32 Seq)
     Frame->SetStringField(TEXT("session"), Session);
     Frame->SetNumberField(TEXT("seq"), Seq);
     Frame->SetNumberField(TEXT("flight_epoch"), FlightEpoch);
+    Frame->SetStringField(TEXT("source_class"), SourceClassIds[SourceClassIndex]);
     Frame->SetArrayField(TEXT("source_cm"), JsonVector(Source));
     Frame->SetObjectField(TEXT("sensors_cm"), Sensors);
     if (bNetworkReady)
@@ -617,8 +768,26 @@ bool ABenchmarkHUD::ApplyFrame(const FJsonObject& Frame)
     if (Received < 0) UE_LOG(LogTemp, Display, TEXT("AeroSELD received first v2 frame seq=%d"), int32(Seq));
     Received = int32(Seq);
     Mode = NewMode;
+    FString TopClass;
+    double TopConf = 0.0;
+    bool bTopClutter = false;
+    if (Frame.TryGetStringField(TEXT("predicted_class"), TopClass) && !TopClass.IsEmpty())
+    {
+        PredictedClass = TopClass;
+        if (Frame.TryGetNumberField(TEXT("class_confidence"), TopConf) && FMath::IsFinite(TopConf))
+            ClassConfidence = FMath::Clamp(TopConf, 0.0, 1.0);
+        if (Frame.TryGetBoolField(TEXT("is_clutter"), bTopClutter))
+            bIsClutter = bTopClutter;
+        bHasAiPrediction = true;
+    }
     const FVector SourceAtSample = SentSources[Received % UE_ARRAY_COUNT(SentSources)];
     ApplyNetworkFrame(Frame, SourceAtSample);
+    if (bIsClutter)
+    {
+        for (int32 I = 0; I < 3; ++I) Valid[I] = false;
+        bLocated = false;
+        return true;
+    }
     const bool bSynthetic = Mode == TEXT("REFLECTION") || Mode == TEXT("DIRECT");
     double AngularErrors[3] = {-1, -1, -1};
     double ErrorSum = 0;
@@ -733,7 +902,7 @@ void ABenchmarkHUD::DrawCompass(float S, bool bFresh)
         DrawText(Value, Color, Left + X * S, Top + Y * S, Font, S * 1.22f);
     };
     DrawRect(Panel, Left, Top, Width, 112 * S);
-    Text(TEXT("AZIMUTH  /  WORLD"), 16, 8, Ink);
+    Text(FString::Printf(TEXT("AEROSELD CONFORMER  |  %s"), SourceKeyHints[SourceClassIndex]), 16, 8, GetAiClassColor());
     const FString State = bFresh || Received < 0 ? Mode : TEXT("STREAM STALE");
     Text(State + (bSightlines ? TEXT("  |  V ON") : TEXT("  |  V OFF")), 390, 8, Ink);
     const float Start = 17;
@@ -773,11 +942,11 @@ void ABenchmarkHUD::DrawSource(float S)
     const FVector Offset = Position - Eye;
     const FRotator Direction = Offset.Rotation();
     const double Az = FMath::Fmod(360. - Direction.Yaw, 360.);
-    const FLinearColor Amber(1, .81f, .43f);
+    const FLinearColor BadgeColor = GetAiClassColor();
     for (const float Sign : {-1.f, 1.f})
     {
-        DrawLine(Pixel.X + Sign*11*S, Pixel.Y, Pixel.X + Sign*23*S, Pixel.Y, Amber, S);
-        DrawLine(Pixel.X, Pixel.Y + Sign*11*S, Pixel.X, Pixel.Y + Sign*23*S, Amber, S);
+        DrawLine(Pixel.X + Sign*11*S, Pixel.Y, Pixel.X + Sign*23*S, Pixel.Y, BadgeColor, S);
+        DrawLine(Pixel.X, Pixel.Y + Sign*11*S, Pixel.X, Pixel.Y + Sign*23*S, BadgeColor, S);
     }
     if (bAerial)
     {
@@ -787,25 +956,31 @@ void ABenchmarkHUD::DrawSource(float S)
             FVector2D From, To;
             if (!PlayerOwner->ProjectWorldLocationToScreen(ScopeTrail[I - 1].Position, From)
                 || !PlayerOwner->ProjectWorldLocationToScreen(ScopeTrail[I].Position, To)) continue;
-            FLinearColor Tail = Amber;
+            FLinearColor Tail = BadgeColor;
             Tail.A = float(I) / ScopeTrail.Num();
             DrawLine(From.X, From.Y, To.X, To.Y, Tail, 2*S);
         }
-        DrawRect(Amber, Pixel.X - 3*S, Pixel.Y - 3*S, 6*S, 6*S);
+        DrawRect(BadgeColor, Pixel.X - 3*S, Pixel.Y - 3*S, 6*S, 6*S);
     }
-    float X = FMath::Clamp(float(Pixel.X + 24*S), 8*S, Canvas->ClipX - 245*S);
+    const float BoxW = 292.f * S;
+    float X = FMath::Clamp(float(Pixel.X + 24*S), 8*S, Canvas->ClipX - BoxW - 8*S);
     const float Y = FMath::Min(float(Pixel.Y + 20*S), Canvas->ClipY - 58*S);
     const FBox2D Scope = HemisphereBounds(S);
-    if (X + 237*S > Scope.Min.X && Y + 48*S > Scope.Min.Y)
-        X = FMath::Max(8.f*S, FMath::Min(float(Pixel.X - 261*S), float(Scope.Min.X - 245*S)));
-    DrawRect(FLinearColor(.018f, .032f, .047f, .89f), X, Y, 237*S, 48*S);
-    const TCHAR* Label = Mode == TEXT("RECORDED") || Mode == TEXT("REPLAY ENDED")
-        ? TEXT("SRC-01   /   SIM FLIGHT") : TEXT("SRC-01   /   GROUND TRUTH");
-    DrawText(Label, Amber, X + 9*S, Y + 5*S, GEngine->GetSmallFont(), S*1.15f);
+    if (X + BoxW > Scope.Min.X && Y + 48*S > Scope.Min.Y)
+        X = FMath::Max(8.f*S, FMath::Min(float(Pixel.X - BoxW - 24*S), float(Scope.Min.X - BoxW - 8*S)));
+    DrawRect(FLinearColor(.018f, .032f, .047f, .92f), X, Y, BoxW, 48*S);
+    const bool bFreshAi = GetWorld()->GetTimeSeconds() - LastFrame < (bNetworkReady ? 2.0 : 1.25);
+    const TCHAR* FixSuffix = bIsClutter ? TEXT("REJECTED")
+        : ((bNetworkLocated || bLocated) ? TEXT("3D FIX") : TEXT("DOA TRACK"));
+    const FString HeaderText = (Mode == TEXT("RECORDED") || Mode == TEXT("REPLAY ENDED"))
+        ? FString(TEXT("RECORDED STREAM  /  SIM FLIGHT"))
+        : (bFreshAi && bHasAiPrediction ? FormatAiBadge(FixSuffix)
+                                        : FString::Printf(TEXT("%s  |  AWAITING AI"), SourceKeyHints[SourceClassIndex]));
+    DrawText(HeaderText, BadgeColor, X + 9*S, Y + 5*S, GEngine->GetSmallFont(), S*1.15f);
     // Bearings from the aerial camera mean nothing; show the same base-centred distance as the radar.
-    DrawText(bAerial ? FString::Printf(TEXT("DIST %.0f m   ALT %.0f m"), Position.Size2D()/100, Position.Z/100)
+    DrawText(bAerial ? FString::Printf(TEXT("DIST %.0f m   ALT %.0f m   %s"), Position.Size2D()/100, Position.Z/100, SourceKeyHints[SourceClassIndex])
              : FString::Printf(TEXT("AZ %05.1f   EL %+.1f   DIST %.1f m"), Az, Direction.Pitch, Offset.Size()/100),
-             FLinearColor::White, X + 9*S, Y + 24*S, GEngine->GetSmallFont(), S*1.15f);
+             FLinearColor::White, X + 9*S, Y + 24*S, GEngine->GetSmallFont(), S*1.12f);
 }
 
 void ABenchmarkHUD::CaptureCheck()

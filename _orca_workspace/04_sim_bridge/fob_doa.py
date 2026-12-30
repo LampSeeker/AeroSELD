@@ -1,30 +1,45 @@
-"""FOB v2: a three-array baseline and an optional seven-array benchmark."""
+"""FOB v2: 7-node distributed AeroSELD Conformer + Multi-ACCDOA server with content-based clutter gate."""
+
+from __future__ import annotations
+
 import argparse
+from itertools import product
 import json
 import logging
-import socket
-import time
-from itertools import product
 from pathlib import Path
+import socket
+import sys
+import time
 from uuid import UUID
 
 import numpy as np
 import torch
 
-from doa import C, SR
-from fob_fusion import baseline_fix, robust_fix
-from masksrp import MaskSrp
-from scenes import N
-
 ROOT = Path(__file__).resolve().parents[2] / "seld"
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from acoustic_signatures import CLASS_NAMES, ContinuousSignatureGenerator
+from aeroseld_conformer import (
+    CUBE_MICS_M,
+    DEFAULT_CHECKPOINT,
+    WINDOW_SAMPLES,
+    infer_multi_accdoa,
+    load_pretrained_conformer,
+)
+from doa import C, SR
+from fob_fusion import baseline_fix, fuse_ai_seld_network
+
 NAMES = ("West", "North", "East")
 NETWORK_NAMES = ("C", "N1", "N2", "N3", "N4", "N5", "N6")
 CHUNK = SR // 5
-FLIP = np.array([.01, -.01, .01])
-MAX_PATH_M = 3000
+FLIP = np.array([0.01, -0.01, 0.01])
+MAX_PATH_M = 3000.0
 MAX_PACKET_BYTES = 4096
 HISTORY = int(MAX_PATH_M * SR / C) + CHUNK + 2
 HISTORY_AXIS = np.arange(HISTORY + CHUNK)
+# Subtle sensor/ambient noise floor so SNR scales realistically with 30 m..1,400 m range
+SENSOR_NOISE_STD = 8.5e-5
 
 
 def coordinates(value, shape):
@@ -34,28 +49,15 @@ def coordinates(value, shape):
     return result
 
 
-class SignedMaskSrp(MaskSrp):
-    def __init__(self, original):
-        super().__init__()
-        self.load_state_dict(original.state_dict())
-        lower = self.grid[self.grid[:, 2] > 0] * self.grid.new_tensor([1., 1., -1.])
-        self.grid = torch.cat((self.grid, lower))
-        self.cached_steering = None
-
-    def steering(self, mics):
-        if self.cached_steering is None:
-            self.cached_steering = super().steering(mics)
-        return self.cached_steering
-
-
 class Benchmark:
     def __init__(self, args):
-        torch.set_num_threads(min(4, torch.get_num_threads()))
-        self.model = MaskSrp().eval()
-        self.model.load_state_dict(torch.load(args.checkpoint, weights_only=True, map_location="cpu"))
-        self.network_model = None
-        # The virtual arrays resolve elevation with 20 cm of vertical aperture.
-        self.virtual_mics = .10 * np.array(list(product((-1, 1), repeat=3)))
+        self.device = torch.device(
+            args.device if args.device != "auto" else ("cuda" if torch.cuda.is_available() else "cpu")
+        )
+        if self.device.type == "cpu":
+            torch.set_num_threads(min(6, max(1, torch.get_num_threads())))
+        self.model = load_pretrained_conformer(args.checkpoint, device=self.device)
+        self.virtual_mics = CUBE_MICS_M.astype(np.float64)
         self.mics = np.broadcast_to(self.virtual_mics, (3, 8, 3))
         self.recording = None
         self.recording_sensor = None
@@ -72,72 +74,87 @@ class Benchmark:
                     self.mics = coordinates(data["mics_m"], (3, 8, 3))
                 else:
                     raise ValueError("use [3,8,samples], or [8,samples] with --sensor")
-        self.steering_mics = torch.tensor(self.mics, dtype=torch.float32)
+
         self.gain = args.reflection_gain
         self.rng = np.random.default_rng(42)
-        self.history = np.zeros(HISTORY)
-        self.window = np.zeros((3, 8, N), dtype=np.float32)
+        self.sig_gen = ContinuousSignatureGenerator(seed=42)
+        self.source_class = args.default_class
+        self.sig_gen.reset(self.source_class)
+        self.history = self.sig_gen.next_chunk(HISTORY, self.source_class).astype(np.float64)
+        self.window = np.zeros((3, 8, WINDOW_SAMPLES), dtype=np.float32)
         self.previous = None
+        self.prev_source_m = None
         self.flight_epoch = 0
         self.samples = 0
         self.replay_start = 0
 
-    def synthesize(self, seq, source, origins, ground_z):
+    def _switch_signature(self, new_class: str) -> None:
+        """Switch active acoustic signature immediately without resetting flight trajectory."""
+        logging.info("Switching active acoustic signature: %s -> %s", self.source_class, new_class)
+        self.source_class = new_class
+        self.sig_gen.reset(new_class)
+        # Pre-populate retarded-time propagation buffer so distant nodes receive the new signature immediately
+        self.history = self.sig_gen.next_chunk(HISTORY, new_class).astype(np.float64)
+        self.window.fill(0.0)
+        self.samples = 0
+
+    def synthesize(self, source: np.ndarray, origins: np.ndarray, ground_z: float) -> tuple[np.ndarray, np.ndarray]:
         microphones = origins[:, None, :] + self.virtual_mics
         image = source.copy()
-        image[2] = 2 * ground_z - source[2]
+        image[2] = 2.0 * ground_z - source[2]
         paths = np.linalg.norm(np.stack((source, image))[:, None, None, :] - microphones, axis=-1)
         if paths.max() > MAX_PATH_M:
             raise ValueError(f"propagation path exceeds {MAX_PATH_M} m")
         start = paths if self.previous is None else self.previous
         self.previous = paths
+
+        radial_speed = 0.0
+        if self.prev_source_m is not None:
+            vel = (source - self.prev_source_m) / (CHUNK / SR)
+            to_center = -source / max(float(np.linalg.norm(source)), 1.0)
+            radial_speed = float(np.dot(vel, to_center))
+        self.prev_source_m = source.copy()
+
         offsets = np.arange(CHUNK)
-        t = (seq * CHUNK + offsets) / SR
-        harmonics = np.arange(1, 23)[:, None]
-        wave = (np.sin(2 * np.pi * 137 * harmonics * t + .4 * harmonics) / harmonics).sum(axis=0)
-        wave += .35 * self.rng.standard_normal(CHUNK)
+        wave = self.sig_gen.next_chunk(CHUNK, self.source_class, radial_speed_mps=radial_speed).astype(np.float64)
         buffer = np.concatenate((self.history, wave))
         self.history = buffer[-HISTORY:]
+
         distance = start[..., None] + (paths - start)[..., None] * ((offsets + 1) / CHUNK)
         signal = np.interp(HISTORY + offsets - distance * SR / C, HISTORY_AXIS, buffer)
-        signal /= np.maximum(1, distance)
+        signal /= np.maximum(1.0, distance)
+
         gain = self.gain * (image[2] < ground_z) * (origins[:, 2] > ground_z)
-        delay_ms = (paths[1] - paths[0]).mean(axis=1) * (1000 / C)
-        return signal[0] + gain[:, None, None] * signal[1], delay_ms
+        delay_ms = (paths[1] - paths[0]).mean(axis=1) * (1000.0 / C)
+        out = signal[0] + gain[:, None, None] * signal[1]
+
+        # Realistic subtle sensor/mountain background noise floor (and diffuse wind component on Ambient_Clutter)
+        noise_std = SENSOR_NOISE_STD * (2.5 if self.source_class == "Ambient_Clutter" else 1.0)
+        out = out + noise_std * self.rng.standard_normal(out.shape)
+        return out.astype(np.float32), delay_ms
 
     @torch.inference_mode()
-    def infer(self):
+    def infer(self) -> tuple[list[dict | None], np.ndarray]:
         rms = np.sqrt(np.mean(self.window**2, axis=(1, 2)))
         active = np.flatnonzero(rms >= 1e-8)
-        results = [None] * len(self.window)
-        groups = [(self.model, active[active < len(NAMES)], 1)]
-        network_indexes = active[active >= len(NAMES)]
-        if len(network_indexes):
-            if self.network_model is None:
-                self.network_model = SignedMaskSrp(self.model).eval()
-            groups.append((self.network_model, network_indexes, 4))
+        results: list[dict | None] = [None] * len(self.window)
+        if len(active) == 0:
+            return results, rms
+        preds = infer_multi_accdoa(self.model, self.window[active], device=self.device)
+        for idx, pred in zip(active.tolist(), preds):
+            results[idx] = pred
+        return results, rms
 
-        for model, station_indexes, batch_size in groups:
-            for start in range(0, len(station_indexes), batch_size):
-                indexes = station_indexes[start:start + batch_size]
-                mics = self.steering_mics[0 if self.recording is None else indexes[0]]
-                audio = self.window[indexes] / rms[indexes, None, None]
-                maps, present = model(torch.from_numpy(audio), mics)
-                peaks = maps[:, -2:, 0].mean(1).argmax(1)
-                confidence = present[:, -2:, 0].mean(1).sigmoid().tolist()
-                for index, (x, y, z), probability in zip(indexes, model.grid[peaks].tolist(), confidence):
-                    azimuth = float(np.degrees(np.arctan2(y, x))) % 360
-                    results[index] = {
-                        "azimuth_deg": azimuth if azimuth < 360 else 0.0,
-                        "elevation_deg": float(np.degrees(np.arctan2(z, np.hypot(x, y)))),
-                        "confidence": probability,
-                    }
-        return results
+    def frame(self, scene: dict, reset: bool, new_session: bool) -> dict | None:
+        req_class = scene.get("source_class", self.source_class)
+        if not isinstance(req_class, str) or req_class not in CLASS_NAMES:
+            req_class = "Quadcopter_Small"
+        if self.recording is None and req_class != self.source_class:
+            self._switch_signature(req_class)
 
-    def frame(self, scene, reset, new_session):
         source = coordinates(scene["source_cm"], (3,)) * FLIP
         origins = coordinates([scene["sensors_cm"][key] for key in NAMES], (3, 3)) * FLIP
-        ground = float(coordinates(scene["ground_z_cm"], ())) * .01
+        ground = float(coordinates(scene["ground_z_cm"], ())) * 0.01
         network = self.recording is None and "network_cm" in scene
         if network:
             nodes = scene["network_cm"]
@@ -146,65 +163,140 @@ class Benchmark:
             extra = coordinates([nodes[key] for key in NETWORK_NAMES], (len(NETWORK_NAMES), 3)) * FLIP
             origins = np.concatenate((origins, extra))
         if len(origins) != len(self.window):
-            self.window = np.zeros((len(origins), 8, N), dtype=np.float32)
+            self.window = np.zeros((len(origins), 8, WINDOW_SAMPLES), dtype=np.float32)
             reset = True
+
         epoch = scene.get("flight_epoch", 0)
         if type(epoch) is not int or not 0 <= epoch < 2**31:
             raise ValueError("flight_epoch must be a nonnegative int32")
         reset |= self.recording is None and epoch != self.flight_epoch
         self.flight_epoch = epoch
         if reset:
-            self.history.fill(0)
-            self.window.fill(0)
+            self.sig_gen.reset(self.source_class)
+            self.history = self.sig_gen.next_chunk(HISTORY, self.source_class).astype(np.float64)
+            self.window.fill(0.0)
             self.samples = 0
             self.previous = None
+            self.prev_source_m = None
+
         seq = scene["seq"]
         if new_session:
             self.replay_start = seq
         delay = None
         if self.recording is None:
-            audio, delay = self.synthesize(seq, source, origins, ground)
+            audio, delay = self.synthesize(source, origins, ground)
             mode = "REFLECTION" if self.gain else "DIRECT"
         else:
             start = (seq - self.replay_start) * CHUNK
-            audio = self.recording[..., start:start + CHUNK]
+            audio = self.recording[..., start : start + CHUNK]
             if self.recording_sensor is not None:
                 channels = np.zeros((3, 8, audio.shape[-1]), dtype=np.float32)
                 channels[self.recording_sensor] = audio
                 audio = channels
             mode = "RECORDED" if audio.shape[-1] == CHUNK else "REPLAY ENDED"
-        bearings = [None] * len(origins)
+
+        raw_preds: list[dict | None] = [None] * len(origins)
+        rms = np.zeros(len(origins), dtype=np.float32)
         if audio.shape[-1] == CHUNK:
             self.window[:, :, :-CHUNK] = self.window[:, :, CHUNK:]
             self.window[:, :, -CHUNK:] = audio
             self.samples += CHUNK
-            if self.samples >= N:
-                if seq % (6 if network else 3):
+            # Infer once at least 0.8 s (4 chunks) has arrived; update at 1.67 Hz (every 3rd scene = 0.6 s)
+            min_ready = min(WINDOW_SAMPLES, CHUNK * 4)
+            if self.samples >= min_ready:
+                if seq % 3 != 0 and self.samples > min_ready:
                     return None
-                bearings = self.infer()
-        baseline_bearings = dict(zip(NAMES, bearings))
-        response = {"v": 2, "type": "doa", "session": scene["session"], "seq": seq,
-                    "mode": mode, "bearings": baseline_bearings,
-                    "reflection_delay_ms": None if delay is None or not self.gain else delay[:3].round(3).tolist()}
+                if self.samples < WINDOW_SAMPLES:
+                    # Pad early warmup frames cleanly by tiling available recent audio
+                    valid_audio = self.window[:, :, -self.samples :]
+                    reps = int(np.ceil(WINDOW_SAMPLES / self.samples))
+                    primed = np.tile(valid_audio, (1, 1, reps))[:, :, -WINDOW_SAMPLES:]
+                    rms = np.sqrt(np.mean(primed**2, axis=(1, 2)))
+                    preds = infer_multi_accdoa(self.model, primed, device=self.device)
+                    raw_preds = list(preds)
+                else:
+                    raw_preds, rms = self.infer()
+            else:
+                return None
+
+        # Format 3-node baseline bearings & classification summary
+        base_preds = dict(zip(NAMES, raw_preds[: len(NAMES)]))
+        base_rms = dict(zip(NAMES, rms[: len(NAMES)].tolist()))
+        base_fusion = fuse_ai_seld_network(
+            dict(zip(NAMES, origins[: len(NAMES)])),
+            base_preds,
+            base_rms,
+            MAX_PATH_M,
+            ground,
+        )
+        baseline_bearings: dict[str, dict | None] = {}
+        for key in NAMES:
+            b_entry = base_fusion["bearings"].get(key)
+            if b_entry is None or base_fusion["is_clutter"]:
+                baseline_bearings[key] = None
+            else:
+                baseline_bearings[key] = {
+                    "azimuth_deg": b_entry["azimuth_deg"],
+                    "elevation_deg": b_entry["elevation_deg"],
+                    "confidence": b_entry["confidence"],
+                }
+
+        predicted_class = base_fusion["predicted_class"]
+        class_confidence = base_fusion["class_confidence"]
+        is_clutter = base_fusion["is_clutter"]
+
+        response: dict = {
+            "v": 2,
+            "type": "doa",
+            "session": scene["session"],
+            "seq": seq,
+            "mode": mode,
+            "predicted_class": predicted_class,
+            "class_confidence": class_confidence,
+            "is_clutter": is_clutter,
+            "bearings": baseline_bearings,
+            "reflection_delay_ms": None if delay is None or not self.gain else delay[:3].round(3).tolist(),
+        }
+
         if network:
-            network_bearings = dict(zip(NETWORK_NAMES, bearings[len(NAMES):]))
-            baseline = baseline_fix(dict(zip(NAMES, origins)), baseline_bearings, MAX_PATH_M)
-            fix, inliers = robust_fix(dict(zip(NETWORK_NAMES, origins[len(NAMES):])),
-                                     network_bearings, MAX_PATH_M, ground)
+            net_origins = dict(zip(NETWORK_NAMES, origins[len(NAMES) :]))
+            net_preds = dict(zip(NETWORK_NAMES, raw_preds[len(NAMES) :]))
+            net_rms = dict(zip(NETWORK_NAMES, rms[len(NAMES) :].tolist()))
+            net_fusion = fuse_ai_seld_network(net_origins, net_preds, net_rms, MAX_PATH_M, ground)
+
+            # Central 7-node AI fusion determines network-wide target identification & clutter rejection
+            response["predicted_class"] = net_fusion["predicted_class"]
+            response["class_confidence"] = net_fusion["class_confidence"]
+            response["is_clutter"] = net_fusion["is_clutter"]
+            if net_fusion["is_clutter"]:
+                for key in NAMES:
+                    response["bearings"][key] = None
+
+            baseline = (
+                None
+                if net_fusion["is_clutter"]
+                else baseline_fix(dict(zip(NAMES, origins[: len(NAMES)])), baseline_bearings, MAX_PATH_M)
+            )
+            fix = net_fusion["fix_m"]
             response["network"] = {
-                "bearings": network_bearings,
+                "predicted_class": net_fusion["predicted_class"],
+                "class_confidence": net_fusion["class_confidence"],
+                "is_clutter": net_fusion["is_clutter"],
+                "bearings": net_fusion["bearings"],
                 "fix_cm": None if fix is None else (fix / FLIP).round(3).tolist(),
-                "inliers": inliers,
+                "inliers": net_fusion["inliers"],
                 "baseline_fix_cm": None if baseline is None else (baseline / FLIP).round(3).tolist(),
             }
         return response
 
 
-def main():
+def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", default=50050, type=int)
-    parser.add_argument("--reflection-gain", default=.45, type=float)
-    parser.add_argument("--checkpoint", type=Path, default=ROOT / "output/field/mask_field.pt")
+    parser.add_argument("--reflection-gain", default=0.45, type=float)
+    parser.add_argument("--checkpoint", type=Path, default=DEFAULT_CHECKPOINT)
+    parser.add_argument("--device", choices=("auto", "cpu", "cuda"), default="auto")
+    parser.add_argument("--default-class", choices=CLASS_NAMES, default="Quadcopter_Small")
     parser.add_argument("--recording", type=Path)
     parser.add_argument("--sensor", choices=NAMES, help="Tower for a single-array eight-channel recording")
     args = parser.parse_args()
@@ -213,11 +305,15 @@ def main():
     if args.sensor and not args.recording:
         parser.error("--sensor requires --recording")
     benchmark = Benchmark(args)
-    active, last_seq, last_time = None, -1, 0
+    active, last_seq, last_time = None, -1, 0.0
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as udp:
         udp.bind(("127.0.0.1", args.port))
-        logging.basicConfig(level=logging.INFO)
-        logging.info("FOB v2 listening on 127.0.0.1:%d", args.port)
+        logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
+        logging.info(
+            "AeroSELD Conformer+Multi-ACCDOA FOB v2 listening on 127.0.0.1:%d (%s)",
+            args.port,
+            benchmark.device,
+        )
         while True:
             try:
                 raw, peer = udp.recvfrom(MAX_PACKET_BYTES + 1)
@@ -230,12 +326,12 @@ def main():
                 sender = (peer, session)
                 now = time.monotonic()
                 new_session = sender != active
-                if (new_session and now - last_time < 1) or (not new_session and seq <= last_seq):
+                if (new_session and now - last_time < 1.0) or (not new_session and seq <= last_seq):
                     continue
                 reply = benchmark.frame(scene, new_session or seq != last_seq + 1, new_session)
                 active, last_seq, last_time = sender, seq, now
                 if reply is not None:
-                    packet = json.dumps(reply, allow_nan=False, separators=(",", ":")).encode()
+                    packet = json.dumps(reply, allow_nan=False, separators=(",", ":")).encode("utf-8")
                     if len(packet) > MAX_PACKET_BYTES:
                         raise ValueError("DOA packet exceeds datagram limit")
                     udp.sendto(packet, peer)
@@ -243,3 +339,7 @@ def main():
                 break
             except (ValueError, TypeError, AttributeError, KeyError, OSError, RecursionError) as error:
                 logging.warning("Dropped FOB datagram: %s", error)
+
+
+if __name__ == "__main__":
+    main()
