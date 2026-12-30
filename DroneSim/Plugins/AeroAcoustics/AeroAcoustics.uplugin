@@ -1,0 +1,7 @@
+{
+  "FileVersion": 3,
+  "Version": 1,
+  "FriendlyName": "AeroSELD Acoustic Benchmark",
+  "EnabledByDefault": true,
+  "Modules": [{"Name": "AeroAcoustics", "Type": "Runtime", "LoadingPhase": "Default"}]
+}

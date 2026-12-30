@@ -5,6 +5,8 @@
 	"Description": "Acoustic-cued PTZ drone tracking simulation",
 	"Plugins": [
 		{ "Name": "PythonScriptPlugin", "Enabled": true },
-		{ "Name": "EditorScriptingUtilities", "Enabled": true }
+		{ "Name": "EditorScriptingUtilities", "Enabled": true },
+		{ "Name": "PCG", "Enabled": true },
+		{ "Name": "ProceduralVegetationEditor", "Enabled": true }
 	]
 }
